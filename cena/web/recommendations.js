@@ -64,6 +64,25 @@ export class RecommendationEngine {
   if(cached?.genreKey===genreKey)rows.push(...cached.items);
   const value={at:this.now(),genreKey,items:['movie','series'].flatMap(type=>[...new Map(rows.filter(item=>item.type===type).map(item=>[key(item),item])).values()].slice(0,500)),source};this.save('cena.discovery.catalog.v1',value);return value;
  }
+ // 100 melhores por nota IMDb (via Cinemeta): ordena o catálogo já em cache por
+ // imdbRating decrescente — o desempate mantém a ordem do Cinemeta, pois o
+ // sort é estável — e devolve os 100 primeiros com a posição (topRank).
+ // Exclui títulos dispensados / com feedback negativo e os passados em
+ // `exclude` (ex.: já salvos), como as outras listas fazem. Não faz nenhuma
+ // chamada nova: reutiliza o cache de 12h de catalog().
+ async topRated(type,{exclude=[]}={}){
+  if(!['movie','series'].includes(type))throw Error('Tipo inválido.');
+  const catalog=await this.catalog(false,[]);
+  const dismissed=new Set([...this.read('cena.discovery.dismissed.v1',[]),...Object.entries(this.read('cena.feedback.v1',{})).filter(([,row])=>['dislike','seen'].includes(row?.value)).map(([key])=>key),...exclude]);
+  const score=item=>{const value=Number(item.imdbRating);return Number.isFinite(value)?value:-1;};
+  const seen=new Set(),rows=[];
+  for(const item of catalog.items){
+   if(item.type!==type||dismissed.has(key(item))||seen.has(key(item)))continue;
+   seen.add(key(item));rows.push(item);
+  }
+  rows.sort((a,b)=>score(b)-score(a));
+  return {items:rows.slice(0,100).map((item,index)=>({...item,topRank:index+1})),at:catalog.at,stale:Boolean(catalog.stale),source:catalog.source};
+ }
  async recommend(items,{force=false,exclude=[]}={}){
   if(this.inFlight){if(!force)return this.inFlight;await this.inFlight.catch(()=>{});}
   this.inFlight=this.run(items,force,exclude).finally(()=>{this.inFlight=null;});return this.inFlight;

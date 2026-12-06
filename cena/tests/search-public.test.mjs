@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { searchPublicTitles, titleFromEntity } from '../web/search-public.js';
+import { searchPublicTitles, titleFromEntity, getTitleDetails } from '../web/search-public.js';
 import { createLocalApi } from '../web/local-api.js';
 
 const claim = value => ({ mainsnak: { datavalue: { value } } });
@@ -76,4 +76,28 @@ test('Cinemeta remains an independent catalog when Wikimedia is unavailable', as
 test('a name mentioned in an article synopsis never becomes a title alias',async()=>{
  const fetcher=async raw=>{const url=new URL(raw);let data={};if(url.host==='pt.wikipedia.org')data={query:{pages:{1:{title:'Sisu (filme)',pageprops:{wikibase_item:film.id},extract:'Um filme com David Morse no elenco.'}}}};else if(url.searchParams.get('action')==='wbsearchentities')data={search:[]};else if(url.searchParams.get('action')==='wbgetentities')data={entities:{[film.id]:film}};return {ok:true,json:async()=>data};};
  const rows=await searchPublicTitles('David Morse',fetcher);assert.equal(rows[0].id,'tt14846026');assert.ok(!rows[0].aliases.includes('David Morse'));
+});
+
+test('details carry the YouTube trailer id from Cinemeta trailerStreams', async () => {
+  const meta = { id: 'tt0111161', imdb_id: 'tt0111161', type: 'movie', name: 'The Shawshank Redemption', year: '1994', imdbRating: '9.3',
+    trailerStreams: [{ title: 'The Shawshank Redemption', ytId: 'PLl99DlL6b4' }], trailers: [{ source: 'xyXX8LXiNJ4', type: 'Trailer' }] };
+  const fetcher = async raw => {
+    const url = new URL(raw);
+    if (url.hostname === 'v3-cinemeta.strem.io') return { ok: true, json: async () => ({ meta }) };
+    return { ok: true, json: async () => ({ query: { pages: {} } }) };
+  };
+  const details = await getTitleDetails({ id: 'tt0111161', type: 'movie', name: 'The Shawshank Redemption', year: '1994' }, fetcher);
+  assert.equal(details.trailerYtId, 'PLl99DlL6b4');
+});
+test('trailer falls back to the trailers source id and stays empty when the title has no trailer', async () => {
+  const metaFor = meta => async raw => {
+    const url = new URL(raw);
+    if (url.hostname === 'v3-cinemeta.strem.io') return { ok: true, json: async () => ({ meta }) };
+    return { ok: true, json: async () => ({ query: { pages: {} } }) };
+  };
+  const series = { id: 'tt0903747', imdb_id: 'tt0903747', type: 'series', name: 'Breaking Bad', year: '2008', imdbRating: '9.5',
+    trailers: [{ source: 'VFkjBy2b50Q', type: 'Trailer' }] };
+  const noTrailer = { id: 'tt0111161', imdb_id: 'tt0111161', type: 'movie', name: 'The Shawshank Redemption', year: '1994', imdbRating: '9.3' };
+  assert.equal((await getTitleDetails({ id: 'tt0903747', type: 'series', name: 'Breaking Bad', year: '2008' }, metaFor(series))).trailerYtId, 'VFkjBy2b50Q');
+  assert.equal((await getTitleDetails({ id: 'tt0111161', type: 'movie', name: 'The Shawshank Redemption', year: '1994' }, metaFor(noTrailer))).trailerYtId, '');
 });

@@ -42,3 +42,36 @@ test('manual refresh waits for an automatic request instead of returning its unc
  let release;const wait=new Promise(r=>release=r);let calls=0;const engine=new RecommendationEngine({details:async()=>{await wait;return watched;},fetcher:async url=>{calls++;return {ok:true,json:async()=>({metas:[url.includes('skip=100')?{id:'tt0000009',type:'movie',name:'Outra opção'}:candidates[0]]})};}});
  const first=engine.recommend([watched]),next=engine.recommend([watched],{force:true,exclude:['movie:tt0000002']});release();await first;const result=await next;assert.ok(result.items.every(x=>x.id!=='tt0000002'));assert.ok(result.items.some(x=>x.id==='tt0000009'));assert.ok(calls>=4);
 });
+
+test('topRated orders the catalog by IMDb rating, keeps ties in catalog order and ranks contiguously',async()=>{
+ const rated=(id,rating)=>({id,type:'movie',name:'Filme '+id,genres:['Drama'],imdbRating:rating});
+ const metas=[rated('tt0100001','9.3'),rated('tt0100002',null),rated('tt0100003','8.1'),rated('tt0100004','9.3'),...Array.from({length:96},(_,index)=>rated('tt0100'+String(100+index).padStart(3,'0'),'5.0'))];
+ const values=new Map();
+ const engine=new RecommendationEngine({storage:{getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)},details:async item=>item,fetcher:async url=>({ok:true,json:async()=>({metas:metas.filter(row=>url.includes('/'+row.type+'/'))})})});
+ const result=await engine.topRated('movie');
+ assert.equal(result.items.length,100);
+ assert.equal(result.items[0].id,'tt0100001');
+ assert.equal(result.items[1].id,'tt0100004');
+ assert.equal(result.items[2].id,'tt0100003');
+ assert.equal(result.items.at(-1).id,'tt0100002');
+ assert.ok(result.items.every((row,index)=>row.topRank===index+1));
+ assert.equal(result.source,'Cinemeta');
+});
+test('topRated keeps only the first one hundred titles',async()=>{
+ const metas=[{id:'tt0200001',type:'movie',name:'O melhor',genres:['Drama'],imdbRating:'9.9'},...Array.from({length:105},(_,index)=>({id:'tt0200'+String(100+index).padStart(3,'0'),type:'movie',name:'Filme '+(100+index),genres:['Drama'],imdbRating:'5.0'}))];
+ const values=new Map();
+ const engine=new RecommendationEngine({storage:{getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)},details:async item=>item,fetcher:async url=>({ok:true,json:async()=>({metas:metas.filter(row=>url.includes('/'+row.type+'/'))})})});
+ const result=await engine.topRated('movie');
+ assert.equal(result.items.length,100);
+ assert.equal(result.items[0].id,'tt0200001');
+ assert.equal(result.items[99].topRank,100);
+});
+test('topRated excludes dismissed, disliked and saved titles and rejects an unknown type',async()=>{
+ const metas=Array.from({length:6},(_,index)=>({id:'tt030000'+(index+1),type:'movie',name:'Filme '+(index+1),genres:['Drama'],imdbRating:String(9-index)}));
+ const values=new Map([['cena.discovery.dismissed.v1',JSON.stringify(['movie:tt0300002'])],['cena.feedback.v1',JSON.stringify({'movie:tt0300003':{value:'dislike'}})]]);
+ const engine=new RecommendationEngine({storage:{getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)},details:async item=>item,fetcher:async url=>({ok:true,json:async()=>({metas:metas.filter(row=>url.includes('/'+row.type+'/'))})})});
+ const result=await engine.topRated('movie',{exclude:['movie:tt0300004']});
+ assert.deepEqual(result.items.map(row=>row.id),['tt0300001','tt0300005','tt0300006']);
+ assert.deepEqual(result.items.map(row=>row.topRank),[1,2,3]);
+ await assert.rejects(engine.topRated('book'),/Tipo inválido/);
+});
