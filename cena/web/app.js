@@ -409,20 +409,19 @@ window.CenaStreamingResult=value=>{
 const ratingModels=new Map(),ratingObserved=new WeakSet(),ratingLoading=new WeakSet();
 function scoreMarkup(item){const id=`${item.type}:${item.id}`;ratingModels.set(id,item);const value=ratingsResolver.peek(item);return `<span class="imdb-score ${value!=null?'rated':'unrated'}" data-rating-key="${escape(id)}" data-rating-state="${value===undefined?'pending':value===null?'missing':'ready'}" title="Nota dos usuários do IMDb, de 1 a 10">${imdbLabel(value)}</span>`;}
 const trailerYtIdPattern=/^[A-Za-z0-9_-]{11}$/;
-function trailerUrlFor(item){
-  if(trailerYtIdPattern.test(item?.trailerYtId||''))return `https://www.youtube.com/watch?v=${item.trailerYtId}`;
-  const query=[item?.name,item?.year,'trailer oficial'].filter(Boolean).join(' ');
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-}
-function openTrailer(item){
-  const url=trailerUrlFor(item),id=item?.trailerYtId||'';
-  if(trailerYtIdPattern.test(id)&&window.CenaAndroid){
-    const intent=`intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${encodeURIComponent(url)};end`;
-    window.location.href=intent;
-    setTimeout(()=>{if(!document.hidden)window.open(url,'_blank','noreferrer');},1500);
-    return;
-  }
-  window.open(url,'_blank','noreferrer');
+function mountTrailer(item) {
+  const link=$('#trailer-link'), search=$('#trailer-search');
+  const id=item.trailerYtId;
+  const hasVideo=trailerYtIdPattern.test(id||'');
+  const original=item.originalName && item.originalName!==item.name ? item.originalName : '';
+  const query=[item.name,original,item.year,item.type==='series'?'série':'filme','trailer oficial'].filter(Boolean).join(' ');
+  search.href='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
+  link.href=hasVideo ? 'https://www.youtube.com/watch?v='+id : search.href;
+  // Android's WebView delegates main-frame HTTPS links to the system.
+  link.target=search.target=window.CenaAndroid?'_self':'_blank';
+  link.querySelector('strong').textContent=hasVideo?'Assistir ao trailer':'Buscar trailer';
+  link.querySelector('small').textContent=hasVideo?'Abrir no YouTube':'Pesquisar o título no YouTube';
+  search.hidden=!hasVideo;
 }
 async function hydrateScore(element){
  if(!element.isConnected||ratingLoading.has(element))return;
@@ -1140,7 +1139,8 @@ function mountSynopsis(item, awaitingDetails=false) {
     expand.textContent=expanded?'Ler sinopse completa':'Recolher sinopse';
   };
   if(localized){show(localized);return;}
-  if(awaitingDetails){show('','Buscando a sinopse…');return;}
+  if(awaitingDetails && !source){show('','Buscando a sinopse…');return;}
+  if(awaitingDetails){show(source);return;}
   if(!source){show('Sem sinopse no catálogo.');return;}
   if(typeof window.CenaAndroid?.translateCatalogSynopsis!=='function'){show(source);return;}
   retry.onclick=async()=>{
@@ -1321,10 +1321,9 @@ function showDetail(item, enriched = false, capture = null) {
   </section>` : '';
   const addLabel=saved?.status==='watchlist'?'✓ Está na minha lista':'+ Quero assistir';
   const syncHint='';
-  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2>${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-label="Sinopse"><h3>Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><a class="link-button" id="trailer-link" href="${escape(trailerUrlFor(item))}" target="_blank" rel="noreferrer">▶ Ver trailer</a></section>${captureReview}<button class="primary wide" id="add-title">${addLabel}</button>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p>${item.runtime ? `<p><strong>Duração:</strong> ${escape(item.runtime)}</p>` : ''}${item.directors?.length ? `<p><strong>Direção:</strong> ${escape(item.directors.join(', '))}</p>` : ''}${item.cast?.length ? `<p><strong>Elenco:</strong> ${escape(item.cast.slice(0,12).join(', '))}</p>` : ''}${item.detailError ? `<p role="alert">${escape(item.detailError)}</p>` : ''}${saved ? `<div class="status-label">✓ ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? '<p class="muted">✓ Assistido confirmado no histórico Nuvio.</p>' : ''}${saved?.watchedSource === "Trakt" ? '<p class="muted">✓ Assistido confirmado no histórico Trakt.</p>' : ''}<div class="actions"><button class="secondary" id="rate-title">☆ Avaliar</button><button class="secondary" id="share-title">↗ Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? '↺ Rever depois' : '✓ Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover do catálogo</button>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">✧ Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
+  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2>${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">▶</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">↗</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ↗</a></div></section>${captureReview}<button class="primary wide" id="add-title">${addLabel}</button>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p>${item.runtime ? `<p><strong>Duração:</strong> ${escape(item.runtime)}</p>` : ''}${item.directors?.length ? `<p><strong>Direção:</strong> ${escape(item.directors.join(', '))}</p>` : ''}${item.cast?.length ? `<p><strong>Elenco:</strong> ${escape(item.cast.slice(0,12).join(', '))}</p>` : ''}${item.detailError ? `<p role="alert">${escape(item.detailError)}</p>` : ''}${saved ? `<div class="status-label">✓ ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? '<p class="muted">✓ Assistido confirmado no histórico Nuvio.</p>' : ''}${saved?.watchedSource === "Trakt" ? '<p class="muted">✓ Assistido confirmado no histórico Trakt.</p>' : ''}<div class="actions"><button class="secondary" id="rate-title">☆ Avaliar</button><button class="secondary" id="share-title">↗ Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? '↺ Rever depois' : '✓ Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover do catálogo</button>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">✧ Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
   mountDirectSend($('#add-title'),item);
-  const trailerLink=$('#trailer-link');
-  if(trailerLink)trailerLink.onclick=event=>{event.preventDefault();openTrailer(detailItem||item);};
+  mountTrailer(item);
   $('#add-title').onclick = () => {
     if(saved?.status !== 'watchlist') return save(item,'watchlist',capture);
     toast('Este título já está na sua lista.');
@@ -1369,7 +1368,7 @@ function showDetail(item, enriched = false, capture = null) {
   mountSynopsis(item,!enriched);
   if (!enriched) getTitleDetails(item).then(details => {
     if ($('#detail').open && detailItem === item) {
-      if($('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||document.activeElement?.closest('#title-collections,#title-feedback,#episode-manager')) { const status=$('#detail-loading'); if(status) status.textContent=''; mountSynopsis(details); }
+      if($('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||document.activeElement?.closest('#title-collections,#title-feedback,#episode-manager,.detail-summary')) { const status=$('#detail-loading'); if(status) status.textContent=''; mountSynopsis(details); mountTrailer(details); }
       else showDetail(details, true, capture);
     }
   }).catch(() => { const status = $('#detail-loading'); if (status && detailItem === item) {status.textContent = 'Não consegui carregar a ficha completa.';mountSynopsis(item);} });
