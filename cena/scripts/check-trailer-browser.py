@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix='cena-trailer-') as data_dir:
                     'localStorage.setItem("cena.local.items.v1", JSON.stringify('
                     + json.dumps([{**title, 'status': 'watchlist'} for title in TITLES])
                     + '));'
-                    + ('window.CenaAndroid={ready:()=>{},appVersion:()=>"0.28.34"};' if android else '')
+                    + ('window.CenaAndroid={ready:()=>{},appVersion:()=>"0.28.35"};' if android else '')
                 )
 
                 def serve(route):
