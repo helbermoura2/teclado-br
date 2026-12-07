@@ -231,6 +231,7 @@ jobs:
                   scroll_page.locator('nav [data-tab="library"]').click()
                   scroll_page.locator('[data-filter="all"]').click()
                   scroll_page.locator('#query').fill('rascunho preservado')
+                  expect(scroll_page.locator('#search-results')).to_contain_text('Nenhum título encontrado',timeout=15000)
                   scroll_page.evaluate("document.querySelector('#search-results').innerHTML='<p id=search-sentinel>Resultados preservados</p>'")
                   scroll_page.locator('#library-grid .poster-card').nth(40).scroll_into_view_if_needed()
                   scroll_page.wait_for_timeout(1000)
