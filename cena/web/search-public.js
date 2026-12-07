@@ -130,7 +130,13 @@ export async function searchPublicTitles(query, fetcher = fetch, {signal} = {}) 
 const detailCache = new Map();
 export async function getTitleDetails(item, fetcher = fetch) {
   if (!/^tt\d{5,12}$/.test(item.id)) return item;
-  if (fetcher === fetch && detailCache.has(item.id)) return structuredClone(detailCache.get(item.id));
+  const detailKey=item.type+':'+item.id;
+  if(fetcher===fetch&&detailCache.has(detailKey)){
+    const hit=detailCache.get(detailKey);
+    detailCache.delete(detailKey);
+    detailCache.set(detailKey,hit);
+    return structuredClone(hit);
+  }
   const requests = [publicJson(fetcher, `https://v3-cinemeta.strem.io/meta/${item.type === 'series' ? 'series':'movie'}/${item.id}.json`)];
   const title = item.localWikiTitle || item.wikiTitle;
   if (title) requests.push(getJson(fetcher, `https://${item.localWikiTitle ? 'pt':'en'}.wikipedia.org/w/api.php`, {action:'query',titles:title,redirects:'1',prop:'extracts',exintro:'1',explaintext:'1',exchars:'4000'}));
@@ -143,7 +149,7 @@ export async function getTitleDetails(item, fetcher = fetch) {
     portugueseSynopsis: item.localWikiTitle ? page?.extract || '' : '',
     description: page?.extract || meta?.description || item.description || '',
     detailsAvailable: Boolean(meta || page), detailError: replies.every(reply => reply.status === 'rejected') ? 'Não consegui carregar mais informações. Confira a conexão e tente novamente.' : '' };
-  if (fetcher === fetch && result.detailsAvailable) { if(!detailCache.has(item.id)&&detailCache.size>=100) detailCache.delete(detailCache.keys().next().value); detailCache.set(item.id,structuredClone(result)); }
+  if (fetcher === fetch && result.detailsAvailable) { if(!detailCache.has(detailKey)&&detailCache.size>=100) detailCache.delete(detailCache.keys().next().value); detailCache.set(detailKey,structuredClone(result)); }
   return result;
 }
 
