@@ -1,5 +1,6 @@
 """Check keyboard paths, touch sizes and chart equivalents on a narrow screen."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -40,7 +41,9 @@ with tempfile.TemporaryDirectory(prefix='cena-accessibility-') as directory:
             ''')
             page.route('https://**/*', lambda route: route.fulfill(content_type='application/json', body='{}'))
             page.goto('http://127.0.0.1:3108', wait_until='domcontentloaded')
+            expect(page.locator('.brand-triangle img')).to_have_attribute('src', 'brand-still.webp')
             page.locator('nav [data-tab="library"]').click()
+            expect(page.locator('#library-grid .grid')).to_have_css('grid-template-columns', re.compile(r'^\d+(?:\.\d+)?px \d+(?:\.\d+)?px$'))
             expect(page.get_by_role('heading', name='Minha lista', exact=True)).to_be_focused()
             page.locator('.poster-card[data-id="tt1335975"]').click()
             dialog = page.get_by_role('dialog', name='47 Ronin')
@@ -79,6 +82,15 @@ with tempfile.TemporaryDirectory(prefix='cena-accessibility-') as directory:
             assert page.locator('#stats-tab-ratings').evaluate(
                 '(node) => getComputedStyle(node).outlineWidth === "3px"'
             )
+            page.set_viewport_size({'width': 820, 'height': 400})
+            page.locator('nav [data-tab="home"]').click()
+            assert page.locator('#home-capture').bounding_box()['height'] < 300
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            web = browser.new_page()
+            web.route('https://**/*', lambda route: route.fulfill(content_type='application/json', body='{}'))
+            web.goto('http://127.0.0.1:3108', wait_until='domcontentloaded')
+            version = web.request.get('http://127.0.0.1:3108/version.json').json()['name']
+            expect(web.locator('#app-version')).to_have_text('v' + version)
             browser.close()
         print('Área de toque, foco, abas por setas, nomes acessíveis e dados dos gráficos verificados.')
     finally:

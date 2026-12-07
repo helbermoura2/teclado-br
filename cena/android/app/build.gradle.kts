@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,6 +8,7 @@ val cenaAbi = providers.gradleProperty("cenaAbi").orElse("arm64-v8a").get()
 require(cenaAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported CENA ABI" }
 val cenaEdition = providers.gradleProperty("cenaEdition").orElse("standard").get()
 require(cenaEdition in setOf("standard", "next")) { "Unsupported CENA edition" }
+val cenaVersion = JsonSlurper().parse(file("../../web/version.json")) as Map<*, *>
 android {
     namespace = "app.cena"
     ndkVersion = "28.0.13004108"
@@ -16,8 +19,8 @@ android {
         ndk { abiFilters += cenaAbi }
         minSdk = 26
         targetSdk = 35
-        versionCode = 102
-        versionName = "0.28.35"
+        versionCode = (cenaVersion["code"] as Number).toInt()
+        versionName = cenaVersion["name"] as String
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     System.getenv("CENA_KEYSTORE_PATH")?.let { path ->

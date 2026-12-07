@@ -24,7 +24,7 @@ jobs:
         working-directory: cena
         run: |
           /tmp/cena-browser/bin/python - <<'PY'
-          import os, re, shutil, subprocess, tempfile, time, urllib.request
+          import json, os, re, shutil, subprocess, tempfile, time, urllib.request
           from pathlib import Path
           from playwright.sync_api import sync_playwright, expect
           env = dict(os.environ, DATA_DIR=tempfile.mkdtemp(prefix='cena-browser-'))
@@ -71,7 +71,7 @@ jobs:
                   page.evaluate("window.CenaNativeResult({lines:['SISU']})")
                   expect(page.locator('#detail')).not_to_be_visible()
                   expect(page.locator('#search-results .poster-card').filter(has_text=re.compile('sisu', re.I)).first).to_be_visible(timeout=60000)
-                  expect(page.locator('#app-version')).to_contain_text('0.28.35')
+                  expect(page.locator('#app-version')).to_contain_text(json.loads(Path('web/version.json').read_text())['name'])
                   page.evaluate("window.CenaNativeResult({lines:['LSMARSHAIG','TOMMY LEE JONES','WESLEY SNIPES','ROBERT DOWNEY JR.']})")
                   recovered = page.locator('#search-results .poster-card[data-id="tt0120873"]')
                   expect(recovered).to_be_visible(timeout=60000)

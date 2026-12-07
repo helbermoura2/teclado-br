@@ -4,29 +4,23 @@ Protótipo Android para fotografar capas ou importar prints, identificar filmes 
 
 ## Instalar pelo celular
 
-A versão 0.4.2 é distribuída como **CENA IA**, identificador `app.cena.mobile`. Ela instala ao lado do antigo CENA (`app.cena`): a assinatura das versões anteriores não foi preservada corretamente. Não desinstale o antigo se precisar dos dados dele. A lista antiga não é transferida automaticamente.
+O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.35 tem aproximadamente 65 MB e requer Android 8 ou superior.
 
-Depois de todos os testes passarem, o GitHub Actions publica `CENA-0.4.2.apk` na prévia privada **cena-v0.4.2**. Baixe o APK diretamente pela área Releases do repositório, usando sua conta GitHub, e instale no Android 8 ou superior. Não exige PC nem extrair ZIP. Confira **v0.4.2** ao lado do logo ao abrir. O arquivo inclui o modelo visual e tem aproximadamente 193 MB.
+Instale sobre a edição oficial para manter os dados. Se usa uma edição antiga instalada em paralelo, exporte um backup, restaure-o na edição oficial e confira seus dados antes de desinstalar a antiga. Cada edição tem seus próprios dados.
 
-A identidade de assinatura desta nova distribuição é persistida em um asset de release **privada e em rascunho** (`cena-internal-signing`), utilizada tanto na compilação quanto nos testes Android. Não publique nem exclua esse rascunho: atualizações futuras dependem da mesma chave. Trata-se de assinatura de protótipo, sem publicação na Play Store.
+## Recursos e modos
 
-## O que esta versão entrega
+- **Captura** usa OCR no aparelho. A comparação de capas pode usar o modelo visual baixado sob demanda. A análise Gemini é opcional e envia o recorte mediante solicitação ou quando a busca automática por Gemini foi ativada.
+- **Minha lista** funciona no aparelho e pode usar um servidor próprio. Trakt, Nuvio e Stremio têm controles separados em Conexões. Somente as ações indicadas na interface enviam alterações aos serviços externos.
+- **Descobrir** reúne sugestões e listas por nota IMDb. A ficha mostra sinopse, trailer, opções de streaming e controles da lista.
+- **Estatísticas** usa os dados disponíveis da fonte selecionada. A cobertura pode variar conforme o histórico importado.
+- **Stories** gera cards em PNG para compartilhar.
 
-- Início, catálogo, captura, detalhes e conexão.
-- Câmera, galeria, prints recebidos por compartilhamento e recorte da imagem.
-- OCR ML Kit no aparelho, reconstrução de títulos em várias linhas e busca tolerante a erros no catálogo público Wikipedia/Wikidata, sem token de API.
-- IA visual CLIP quantizada e ONNX Runtime no aparelho para comparar sua imagem com capas candidatas. As fotos não são enviadas a um serviço de IA. As consultas de texto e o download das capas exigem internet.
-- Lista local persistente, com “Quero assistir” e “Assistido”; você confirma o título antes de adicionar.
-- Card vertical 9:16 compartilhado como PNG. O usuário conclui a publicação no Instagram.
-- Servidor opcional com lista remota, recuperação por credencial privada e complemento de catálogo compatível com Stremio.
+## Validar uma mudança
 
-## Validação e limites
+Em `cena/`, execute `npm run check` e `npm test`. Os scripts `scripts/check-*-browser.py` exercitam a interface com Chromium e Playwright. A publicação usa também validação em emulador Android e verifica pacote, assinatura e conteúdo do APK.
 
-Os testes incluem 21 verificações de lógica, buscas reais dos textos incorretos relatados, comparação visual das duas fotos fornecidas, validação do APK empacotado, navegação no navegador e testes Android 15 da interface, OCR e modelo visual. A publicação do APK depende da validação do OCR Android contra o catálogo. As fotos de regressão ficam somente nos testes do repositório privado; não entram no APK.
-
-A comparação visual depende de candidatos encontrados pelo texto. Não é identificação universal de qualquer imagem: pode falhar e requer conferência do título e do ano.
-
-**Stremio/Nuvio: a sincronização não está ativa no modo local.** O protocolo de catálogo está implementado no servidor, que ainda precisa ser hospedado e validado nos players. Não há sincronização da biblioteca interna dos players, retorno de assistidos ou integração Trakt nesta versão.
+A [versão compartilhada](web/version.json) é lida pelo Gradle e pelo navegador. Atualize nome e código juntos ao preparar uma nova publicação. Preserve o pacote e compare a assinatura com a versão já distribuída antes de liberar uma atualização.
 
 ## Rodar a prévia no computador
 
@@ -41,7 +35,7 @@ Abra **http://localhost:3000**. Busque “Duna”, “Matrix”, “Interestelar
 
 Roteiro rápido:
 
-1. Abra **Catálogo**, busque “Duna” e toque no resultado.
+1. Abra **Minha lista**, busque “Duna” e toque no resultado.
 2. Toque em **Quero assistir**. A lista é criada automaticamente e salva no servidor.
 3. Abra **Conectar** e copie o link do complemento.
 4. Abra esse link no navegador: o manifest deve aparecer em JSON.
@@ -115,7 +109,7 @@ Checklist de validação no aparelho:
 - Fechar e reabrir o app; recuperar a lista em outro dispositivo.
 - Gerar card com e sem pôster e compartilhar no Instagram instalado.
 
-## Estrutura e limites do protótipo
+## Estrutura
 
 - `web/`: interface compartilhada entre navegador e Android.
 - `android/`: contêiner Android, OCR e compartilhamento nativos.
@@ -124,4 +118,4 @@ Checklist de validação no aparelho:
 
 O arquivo `data/libraries.json` guarda as listas e credenciais locais. Faça backup e mantenha em volume privado. Este armazenamento foi pensado para **uma instância de servidor**; não execute múltiplas instâncias escrevendo no mesmo arquivo. O servidor não deve registrar URLs completas do complemento ou cabeçalhos de autorização em logs públicos.
 
-Ainda faltam para um lançamento: testes reais Android/players, contas e revogação de acessos, banco de dados para escala, exclusão/gestão da conta, política de privacidade, distribuição assinada e validação dos termos de uso dos provedores. Não trate este protótipo como serviço público pronto.
+O servidor opcional foi desenhado para listas pessoais. Para expor uma instalação a vários usuários, valide os limites, o armazenamento e a política de privacidade do serviço hospedado.
