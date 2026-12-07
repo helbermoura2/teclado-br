@@ -66,11 +66,13 @@ function relevance(item, query) {
 }
 
 // Independent catalog sources: regional article titles/redirects, Wikidata aliases and Cinemeta.
-export async function searchPublicTitles(query, fetcher = fetch) {
+export async function searchPublicTitles(query, fetcher = fetch, {signal} = {}) {
+  signal?.throwIfAborted();
+  const cacheable = fetcher === fetch || Boolean(signal);
   query = query.trim();
   if (query.length < 2 || query.length > 150) throw Error('Digite entre 2 e 150 caracteres.');
   const key = query.toLocaleLowerCase('pt-BR');
-  if (fetcher === fetch && cache.get(key)?.until > Date.now()) return structuredClone(cache.get(key).items);
+  if (cacheable && cache.get(key)?.until > Date.now()) return structuredClone(cache.get(key).items);
   const tasks = [
     ...['pt','en'].map(language => getJson(fetcher, endpoint, { action:'wbsearchentities', search:query, language, uselang:'pt', type:'item', limit:'20' })),
     ...['pt','en'].map(language => getJson(fetcher, `https://${language}.wikipedia.org/w/api.php`, { action:'query', generator:'search', gsrsearch:'"' + query.replaceAll('"','') + '"', gsrnamespace:'0', gsrlimit:'20', prop:'pageprops|pageimages|extracts', exintro:'1', explaintext:'1', exchars:'2000', exlimit:'max', piprop:'thumbnail', pithumbsize:'500', pilimit:'20', pilicense:'any' })),
@@ -86,7 +88,7 @@ export async function searchPublicTitles(query, fetcher = fetch) {
   }
   const ids = [...new Set([...pages.keys(), ...[0,1].flatMap(i => (value(i).search || []).map(row => row.id))])].filter(id => /^Q\d+$/.test(id)).slice(0,50);
   const unique = new Map();
-  for (const i of [4,5]) for (const meta of value(i).metas || []) { const item = cinemetaItem(meta); if (item) unique.set(item.id,item); }
+  for (const i of [4,5]) for (const meta of value(i).metas || []) { const item = cinemetaItem(meta); if (item) unique.set(item.type+":"+item.id,item); }
   if (ids.length) {
     try {
       const data = await getJson(fetcher, endpoint, { action:'wbgetentities', ids:ids.join('|'), props:'claims|labels|descriptions|sitelinks|aliases', languages:'pt|en', sitefilter:'ptwiki|enwiki' });
@@ -102,8 +104,9 @@ export async function searchPublicTitles(query, fetcher = fetch) {
           }
           if (page.thumbnail?.source?.startsWith('https://upload.wikimedia.org/')) item.poster = page.thumbnail.source;
         }
-        const previous = unique.get(item.id);
-        unique.set(item.id, { ...previous, ...item, poster:item.poster || previous?.poster || '', genre: previous?.genre || item.genre });
+        const itemKey=item.type+":"+item.id;
+        const previous = unique.get(itemKey);
+        unique.set(itemKey, { ...previous, ...item, poster:item.poster || previous?.poster || '', genre: previous?.genre || item.genre });
       }
     } catch { if (!unique.size) throw Error('Não consegui carregar os títulos. Confira a internet e tente novamente.'); }
   }
@@ -117,8 +120,9 @@ export async function searchPublicTitles(query, fetcher = fetch) {
       if (source?.startsWith('https://upload.wikimedia.org/')) item.poster = source;
     }
   } catch { /* A missing poster never hides a title. */ }
+  signal?.throwIfAborted();
   if (cache.size > 100) cache.clear();
-  if (fetcher === fetch) cache.set(key, {items:structuredClone(items), until:Date.now()+300000});
+  if (cacheable) cache.set(key, {items:structuredClone(items), until:Date.now()+300000});
   return items;
 }
 

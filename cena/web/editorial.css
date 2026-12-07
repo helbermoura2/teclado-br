@@ -419,3 +419,6 @@ dialog{width:calc(100% - 20px);max-width:640px;max-height:92dvh;border:1px solid
 .trailer-search { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: #e0c6ff; }
 
 #detail-action-status:empty, #remove-confirmation [role=status]:empty { display: none; }
+
+#connection-notice { margin: 8px clamp(18px, 4.8vw, 34px); }
+#synopsis-cancel { min-height: 44px; font-size: 13px; }

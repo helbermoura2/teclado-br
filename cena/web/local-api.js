@@ -8,7 +8,7 @@ export function createLocalApi(storage, settings = {}) {
     if (route === '/api/config') return { searchMode: settings.search ? 'public' : 'sample', publicConfigured: false, local: true };
     if (route.startsWith('/api/search?')) {
       const query = new URL('https://local.invalid' + route).searchParams.get('q') || '';
-      if (settings.search) return { mode: 'public', items: await settings.search(query) };
+      if (settings.search) return { mode: 'public', items: await settings.search(query, options.signal) };
       const norm = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
       return { mode: 'sample', items: offlineCatalog.filter(item => norm(item.name + ' ' + item.originalName).includes(norm(query))) };
     }

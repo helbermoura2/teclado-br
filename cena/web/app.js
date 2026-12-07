@@ -29,7 +29,7 @@ import {receiveStoryArtwork} from './story-artwork.js';
 import {createStremioPanel} from './stremio-panel.js';
 import { ArtworkResolver, trustedArtwork, titleArtwork } from './artwork.js';
 import { applyTraktState, traktItemLabel } from './trakt-state.js';
-import { getTitleDetails } from './search-public.js';
+import { getTitleDetails, searchPublicTitles } from './search-public.js';
 import { createLocalApi } from './local-api.js';
 import { coverInput, identifyCover, searchTolerantTitles, verifyCameraTitles, coverTitlePhrase } from './identify-cover.js';
 import { rankWithVision } from './visual-ranking.js';
@@ -47,7 +47,30 @@ let connection = null;
 let stored = null;
 try { stored = JSON.parse(storage.getItem(storageKey) || 'null'); } catch {}
 let apiBase = stored?.apiBase || (native ? 'local' : location.origin);
-const localApi = createLocalApi(storage, { search: searchTolerantTitles });
+const localApi = createLocalApi(storage, {
+  search: (query, signal) => {
+    if (!signal) return searchTolerantTitles(query);
+    const fetcher = abortableFetch(signal);
+    return searchTolerantTitles(query, {search:value=>searchPublicTitles(value,fetcher,{signal}), identify:lines=>identifyCover(lines,fetcher)});
+  }
+});
+function abortableFetch(signal){
+  return async (url,options={})=>{
+    if(!options.signal)return fetch(url,{...options,signal});
+    const timeout=options.signal;
+    if(typeof AbortSignal.any==='function')return fetch(url,{...options,signal:AbortSignal.any([signal,timeout])});
+    const combined=new AbortController();
+    const cancel=()=>combined.abort(signal.aborted?signal.reason:timeout.reason);
+    if(signal.aborted||timeout.aborted)cancel();
+    signal.addEventListener('abort',cancel,{once:true});
+    timeout.addEventListener('abort',cancel,{once:true});
+    try{return await fetch(url,{...options,signal:combined.signal});}
+    finally{
+      signal.removeEventListener('abort',cancel);
+      timeout.removeEventListener('abort',cancel);
+    }
+  };
+}
 let visualModelState={available:false,downloading:false};
 window.CenaVisionModelState=value=>{visualModelState=value;renderVisionModel();};
 function renderVisionModel(){mountVisionModel($('#vision-model-panel'),{state:visualModelState,bridge:window.CenaAndroid});}
@@ -59,13 +82,14 @@ let seriesState={items:[],reading:false,pending:0,lastCheck:0};
 let discoveryRefreshing=false,discoveryRequest=0;
 let highlightsResults=[],highlightView='',highlightsPending=null,highlightsAt=0;
 let topRatedResults=[],topRatedView='',topRatedPending=null,topRatedAt=0;
+let highlightsStale=false,topRatedStale=false;
 let discoveryResults=[],discoveryMode='recommend',discoveryFilter='all',discoveryInfo=null,discoveryFingerprint='';
 let nuvioState={connected:false,active:false,watched:[],progress:[]},deferredNuvioState=null,nuvioResults=[];
 let homeSections={};try{homeSections=JSON.parse(storage.getItem('cena.home.sections.v1')||'{}')||{};}catch{}
 let resumeExpanded=false,homeMetadata=new Map(),homeMetadataTried=new Set(),homeMetadataBusy=false,homeRecommendationPending=null;
 const resumeHiddenKey='cena.resume.hidden.v1';
 let resumeHidden={};try{resumeHidden=JSON.parse(storage.getItem(resumeHiddenKey)||'{}')||{};}catch{}
-let historyState={totals:{},years:[],media:[]},deferredHistoryState=null,historyYear='all',historyKind='all',historyMode='history',historyMedia='',historyRows=[],historyRequest=0,historyPage=1,historyHasMore=false,historyResults=[];
+let historyState={totals:{},years:[],media:[]},deferredHistoryState=null,historyYear='all',historyKind='all',historyMode='stats',historyMedia='',historyRows=[],historyRequest=0,historyPage=1,historyHasMore=false,historyResults=[];
 let statsSource='auto',homeViewingDay='';
 const statsMetadataKey='cena.stats.catalog.v1';
 const statsMetadata=new Map();
@@ -120,6 +144,14 @@ const cameraAuto=()=>{try{return JSON.parse(storage.getItem('cena.camera.online.
 let cameraReading=null,cameraRegions=[];
 let scanPhoto = '', detectedLines = [], detailItem = null, searchGeneration = 0, busy = false;
 const main = $('#main');
+function paintConnection(){
+  const banner=$('#connection-notice');
+  banner.hidden=navigator.onLine;
+  banner.textContent=navigator.onLine?'':'Sem internet. Você ainda pode consultar os dados que já estão carregados.';
+}
+window.addEventListener('online',paintConnection);
+window.addEventListener('offline',paintConnection);
+paintConnection();
 main.addEventListener('click',event=>{if(event.target.closest('[data-retry-library]'))loadInitialLibrary();});
 const stremioPanel=createStremioPanel({
   bridge:window.CenaAndroid,getItems:()=>items,traktConnected:()=>Boolean(traktState.connected),toast,
@@ -340,7 +372,8 @@ function renderHistoryStats(loadMetadata=true){
  for(const button of target.querySelectorAll('[data-favorite-actor]'))button.onclick=()=>{
   const name=button.dataset.favoriteActor;
   const updated=favoriteActors.includes(name)?favoriteActors.filter(value=>value!==name):[...favoriteActors,name];
-  storage.setItem(actorKey,JSON.stringify(updated));renderHistoryStats();
+  const restoreFocus=preserveFocus(target,'[data-favorite-actor]');
+  storage.setItem(actorKey,JSON.stringify(updated));renderHistoryStats();restoreFocus();
  };
  for(const button of target.querySelectorAll('[data-stats-title]'))button.onclick=()=>showDetail(detailItems[Number(button.dataset.statsTitle)]);
  for(const button of target.querySelectorAll('[data-stats-favorite]'))button.onclick=()=>showDetail(favorites.filter(item=>item.type===button.dataset.statsType)[Number(button.dataset.statsFavorite)]);
@@ -465,7 +498,7 @@ function paintSimilar(panel,result,local=false){
  panel.querySelector('#similar-reasons').innerHTML=similarResults.map(item=>`<details class="similar-evidence"><summary>${escape(item.name)} · ${escape(item.recommendationReason)}</summary>${(item.similarEvidence||[]).map(proof=>`<p class="muted">${escape(proof.quote)}</p>`).join('')}<small class="muted">Evidência na sinopse consultada. Abra o título para conferir a fonte.</small></details>`).join('');
  panel.querySelector('#similar-omitted').replaceChildren();
  if(result.omitted.length){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Quais títulos já estão no meu catálogo?';details.append(summary);for(const item of result.omitted){const line=document.createElement('p');line.className='muted';line.textContent=item.name;details.append(line);}panel.querySelector('#similar-omitted').append(details);}
- wireImages();for(const button of panel.querySelectorAll('button.poster-card[data-id]'))button.onclick=()=>showDetail(similarResults.find(item=>item.id===button.dataset.id));
+ wireImages();for(const button of panel.querySelectorAll('button.poster-card[data-id]'))button.onclick=event=>{event.preventDefault();showDetail(similarResults.find(item=>item.id===button.dataset.id&&item.type===button.dataset.type));};
 }
 async function findSimilar(seed,includeSaved=true,query=''){
  localAI.cancel();const ticket=++similarTicket,panel=$('#similar-panel');
@@ -606,10 +639,10 @@ window.CenaTraktResult = state => {
 };
 main.addEventListener('click', event => {
   const card = event.target.closest?.('button.poster-card[data-id]');
-  if (!card) return;
+  if (!card || event.defaultPrevented) return;
   const capture = card.closest('#result-grid')?.dataset.capture === 'true';
   const pool = capture ? searchResults : [...searchResults,...discoveryResults,...highlightsResults,...similarResults,...nuvioResults,...seriesResults,...collectionResults,...recentHistoryResults,...items];
-  const item = pool.find(row => row.id === card.dataset.id);
+  const item = pool.find(row => row.id === card.dataset.id && row.type === card.dataset.type);
   if (!item) return;
   showDetail(item,false,capture ? {reading:captureEvidence} : null);
 });
@@ -620,9 +653,20 @@ function toast(message) { $('#toast').textContent = message; $('#toast').classLi
 async function api(route, options = {}) {
   if (apiBase === 'local') return localApi(route, options);
   if (!apiBase) throw Error('Conecte o endereço do seu servidor na aba Conectar.');
-  const response = await fetch(`${apiBase}${route}`, { ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(connection ? { Authorization: `Bearer ${connection.writeToken}` } : {}), ...options.headers }, signal: AbortSignal.timeout(12000) });
-  const value = await response.json();
-  if (!response.ok) throw Error(value.error || 'Não foi possível conectar.');
+  const fetchOptions={...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(connection?{Authorization:`Bearer ${connection.writeToken}`}:{}),...options.headers}};
+  const fetcher=options.signal?abortableFetch(options.signal):fetch;
+  let response;
+  try { response=await fetcher(`${apiBase}${route}`,{...fetchOptions,signal:AbortSignal.timeout(12000)}); }
+  catch(error){
+    if(options.signal?.aborted)throw error;
+    throw Error(!navigator.onLine?'Sem conexão com a internet.':error.name==='TimeoutError'?'A consulta demorou demais. Tente novamente.':'Não consegui conectar ao servidor.');
+  }
+  if(!response.ok){
+    throw Error(response.status===429?'Muitas consultas. Aguarde um pouco e tente novamente.':response.status===401||response.status===403?'Confira o acesso ao servidor em Conexões.':'O servidor não conseguiu concluir a solicitação.');
+  }
+  if(!response.headers.get('Content-Type')?.includes('json'))throw Error('O servidor enviou uma resposta inválida.');
+  let value;
+  try { value=await response.json(); } catch { throw Error('O servidor enviou uma resposta inválida.'); }
   return value;
 }
 function persist() { storage.setItem(storageKey, JSON.stringify({ ...connection, apiBase })); }
@@ -633,7 +677,7 @@ async function ensureConnection() {
 }
 function notice() {
   if (apiBase === 'local') return `<div class="notice">${traktState.connected ? `Trakt conectado${traktState.pending?.length ? ' · somente leitura' : ' · consulta de assistidos ativada'}` : 'Sua lista está salva neste aparelho. Conecte o Trakt para receber sua lista e histórico.'}</div>`;
-  return config?.searchMode === 'sample' ? '<div class="notice">Prévia com 6 títulos de amostra. Busca completa disponível ao configurar o TMDB no servidor.</div>' : '';
+  return '';
 }
 function streamBadge(key){
   return `<span class="stream-badge" data-stream-key="${escape(key)}"></span>`;
@@ -684,7 +728,7 @@ function viewingLegend(){
 function grid(rows,recommendation=false) {
   return `<div class="grid">${rows.map(item=>{
     const series=item.type==='series';
-    return `<button class="poster-card" data-id="${escape(item.id)}" aria-label="Ver ${escape(item.name)}">${poster(item,item.topRank?'#'+item.topRank:'',!series,!series)}${viewingRibbon(item)}<strong>${escape(item.name)}</strong>${historyBadge(item)}<small>${escape(item.year)} · ${titleType(item)}</small>${series?seriesBadges(item):''}${recommendation?`<p class="recommendation-reason">${escape(item.recommendationReason)}</p>`:''}</button>`;
+    return `<button class="poster-card" data-id="${escape(item.id)}" data-type="${escape(item.type)}" aria-label="Ver ${escape(item.name)}">${poster(item,item.topRank?'#'+item.topRank:'',!series,!series)}${viewingRibbon(item)}<strong>${escape(item.name)}</strong>${historyBadge(item)}<small>${escape(item.year)} · ${titleType(item)}</small>${series?seriesBadges(item):''}${recommendation?`<p class="recommendation-reason">${escape(item.recommendationReason)}</p>`:''}</button>`;
   }).join('')}</div>`;
 }
 function wireImages() {
@@ -701,9 +745,24 @@ function wireCards(rows) {
   wireImages();
 }
 function empty(text = 'Sua próxima sessão começa aqui', sub = 'Busque um título ou fotografe uma capa para começar sua lista.') { return `<div class="empty"><div class="empty-icon">✧</div><h3>${text}</h3><p>${sub}</p><button class="secondary" id="empty-search">Buscar um título</button></div>`; }
-const tabHistory=[];
+const tabHistory=[], tabScroll=new Map();
+let detailOpener=null;
+function preserveFocus(container, selector){
+  const active=document.activeElement;
+  if(!container?.contains(active)||!active.matches(selector))return ()=>{};
+  const key=active.id?'#'+CSS.escape(active.id):active.tagName==='SUMMARY'?'summary':
+    [...active.attributes].filter(attr=>attr.name.startsWith('data-')).map(attr=>`[${attr.name}="${CSS.escape(attr.value)}"]`).join('');
+  return ()=>{if(key&&!active.isConnected)container.querySelector(key)?.focus({preventScroll:true});};
+}
 function setTab(next, fromBack=false) {
-  if(!fromBack && next!==tab) tabHistory.push(tab);
+  if(next!==tab){
+    tabScroll.set(tab,window.scrollY);
+    if(!fromBack&&tabHistory.at(-1)!==tab){
+      tabHistory.push(tab);
+      if(tabHistory.length>24)tabHistory.shift();
+    }
+  }
+  cancelSearch();
   if(tab==='profile'&&next!=='profile')historyDedicated=false;
   if(tab==='discover'&&next!=='discover'){highlightView='';topRatedView='';}
   tab = next;
@@ -721,7 +780,7 @@ function setTab(next, fromBack=false) {
   if (tab === 'discover') discover();
   if (tab === 'profile') profile();
   if(tab==='collections')collections();
-  window.scrollTo(0, 0);
+  window.scrollTo(0,tabScroll.get(tab)||0);
   if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches){
     main.getAnimations().forEach(animation=>animation.cancel());
     main.animate([{opacity:.72},{opacity:1}],{duration:210,easing:'ease-out'});
@@ -793,7 +852,7 @@ function renderSync(){const target=$('#sync-summary');if(target)renderSyncSummar
 function libraryRows(){const rows=items.filter(i=>(filter==='all'||i.status===filter)&&(libraryType==='all'||i.type===libraryType));if(librarySort==='name')rows.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR'));else if(librarySort==='year')rows.sort((a,b)=>(Number(b.year)||0)-(Number(a.year)||0));return rows;}
 function library() {
   const rows = libraryRows();
-  main.innerHTML = `<div class="library-titlebar"><h1>Minha lista</h1><button class="secondary" id="open-collections">Minhas listas</button></div><div id="library-load">${libraryLoadNotice()}</div><form id="search-form" class="search-row"><input id="query" type="search" placeholder="Buscar filme ou série…" aria-label="Nome do filme ou série" minlength="2" maxlength="150" required><button class="primary" type="submit">Buscar</button></form><div class="chips library-status-filters"><button class="chip ${filter === 'watchlist' ? 'selected' : ''}" data-filter="watchlist">Quero assistir</button><button class="chip ${filter === 'watched' ? 'selected' : ''}" data-filter="watched">Já assisti</button><button class="chip ${filter==='progress'?'selected':''}" data-filter="progress">Em andamento</button><button class="chip ${filter === 'all' ? 'selected' : ''}" data-filter="all">Todos</button></div><div id="search-results"></div>${filter==='progress'?'<section id="nuvio-library"></section>':''}<div id="library-saved" ${filter==='progress'?'hidden':''}><details class="library-filter-panel"><summary>Filtros e ordenação</summary><div class="library-controls"><label>Tipo <select id="library-type" aria-label="Tipo no catálogo"><option value="all">Filmes e séries</option><option value="movie">Filmes</option><option value="series">Séries</option></select></label><label>Ordenar <select id="library-sort" aria-label="Ordenar catálogo"><option value="saved">Ordem da lista</option><option value="name">Título A–Z</option><option value="year">Ano de lançamento</option></select></label></div></details><div class="section-heading"><h2>${filter === 'watched' ? 'Já fizeram parte da sua história' : 'Na sua lista'}</h2><div class="actions"><span class="count" id="library-count">${rows.length} ${rows.length===1?'título':'títulos'}</span><button class="link-button" id="refresh-artwork">Atualizar capas</button></div></div><p id="artwork-progress" class="muted"></p>${viewingLegend()}<div id="library-grid">${rows.length ? grid(rows) : libraryLoad==='ready'?empty():''}</div><div id="library-sync-notice">${notice()}</div></div>`;
+  main.innerHTML = `<div class="library-titlebar"><h1>Minha lista</h1><button class="secondary" id="open-collections">Minhas listas</button></div><div id="library-load">${libraryLoadNotice()}</div><form id="search-form" class="search-row"><input id="query" type="search" placeholder="Buscar filme ou série…" aria-label="Nome do filme ou série" minlength="2" maxlength="150" required><button class="primary" type="submit">Buscar</button></form><div class="chips library-status-filters"><button class="chip ${filter === 'watchlist' ? 'selected' : ''}" data-filter="watchlist">Quero assistir</button><button class="chip ${filter === 'watched' ? 'selected' : ''}" data-filter="watched">Já assisti</button><button class="chip ${filter==='progress'?'selected':''}" data-filter="progress">Em andamento</button><button class="chip ${filter === 'all' ? 'selected' : ''}" data-filter="all">Todos</button></div><p class="notice" data-search-preview ${config?.searchMode==='sample'?'':'hidden'}>Busca de demonstração com títulos de amostra. Configure a TMDB no servidor para consultar o catálogo.</p><div id="search-results"></div>${filter==='progress'?'<section id="nuvio-library"></section>':''}<div id="library-saved" ${filter==='progress'?'hidden':''}><details class="library-filter-panel"><summary>Filtros e ordenação</summary><div class="library-controls"><label>Tipo <select id="library-type" aria-label="Tipo no catálogo"><option value="all">Filmes e séries</option><option value="movie">Filmes</option><option value="series">Séries</option></select></label><label>Ordenar <select id="library-sort" aria-label="Ordenar catálogo"><option value="saved">Ordem da lista</option><option value="name">Título A–Z</option><option value="year">Ano de lançamento</option></select></label></div></details><div class="section-heading"><h2>${filter === 'watched' ? 'Já fizeram parte da sua história' : 'Na sua lista'}</h2><div class="actions"><span class="count" id="library-count">${rows.length} ${rows.length===1?'título':'títulos'}</span><button class="link-button" id="refresh-artwork">Atualizar capas</button></div></div><p id="artwork-progress" class="muted"></p>${viewingLegend()}<div id="library-grid">${rows.length ? grid(rows) : libraryLoad==='ready'?empty():''}</div><div id="library-sync-notice">${notice()}</div></div>`;
   $('#library-type').value=libraryType;$('#library-sort').value=librarySort;$('#library-type').onchange=e=>{libraryType=e.target.value;patchLibrary();};$('#library-sort').onchange=e=>{librarySort=e.target.value;patchLibrary();};
   if($('#open-collections'))$('#open-collections').onclick=()=>setTab('collections');
   if($('#refresh-artwork')) $('#refresh-artwork').onclick=()=>{
@@ -804,7 +863,7 @@ function library() {
     }
     toast('Buscando capas. As demais carregam ao rolar a lista.');
   };
-  $('#search-form').onsubmit = e => { e.preventDefault(); runSearch($('#query').value); };
+  bindSearch($('#search-form'),$('#query'));
   document.querySelectorAll('[data-filter]').forEach(button => button.onclick = () => { filter = button.dataset.filter; library(); });
   if ($('#empty-search')) $('#empty-search').onclick = () => $('#query').focus();
   wireCards(rows);updateArtworkProgress();if(filter==='progress')renderNuvioSections();
@@ -879,18 +938,18 @@ function discover(){
 function renderHighlights(){
  const target=$('#discovery-highlights');if(!target)return;
  if(!highlightsResults.length){target.innerHTML=highlightsPending?'<p class="muted" role="status">Carregando destaques…</p>':'<p class="muted">Destaques indisponíveis agora. <button class="highlight-retry">Tentar novamente</button></p>';target.querySelector('.highlight-retry')?.addEventListener('click',()=>loadHighlights(true));return;}
- target.innerHTML=['movie','series'].map(type=>{const rows=highlightsResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'Filmes em destaque':'Séries em destaque'}</h2><button data-highlight-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Destaques do catálogo Cinemeta</p>';
+ target.innerHTML=['movie','series'].map(type=>{const rows=highlightsResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'Filmes em destaque':'Séries em destaque'}</h2><button data-highlight-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Destaques do catálogo Cinemeta</p>'+(highlightsStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
  target.querySelectorAll('[data-highlight-type]').forEach(button=>button.onclick=()=>{discoveryScroll=window.scrollY;discoveryRailOffsets=[...target.querySelectorAll(".poster-rail")].map(rail=>rail.scrollLeft);highlightView=button.dataset.highlightType;discover();window.scrollTo(0,0);});wireImages();
 }
 async function loadHighlights(force=false){
  if(highlightsPending||(!force&&highlightsResults.length&&Date.now()-highlightsAt<12*3600000))return;
  highlightsPending=recommendationEngine.catalog(force,[]);renderHighlights();
- try{const result=await highlightsPending;highlightsResults=result.items;highlightsAt=result.at;}catch{}finally{highlightsPending=null;if(tab==='discover'&&!highlightView)renderHighlights();}
+ try{const result=await highlightsPending;highlightsResults=result.items;highlightsAt=result.at;highlightsStale=Boolean(result.stale);}catch{highlightsStale=highlightsResults.length>0;}finally{highlightsPending=null;if(tab==='discover'&&!highlightView)renderHighlights();}
 }
 function renderTopRated(){
  const target=$('#discovery-top-rated');if(!target)return;
  if(!topRatedResults.length){target.innerHTML=topRatedPending?'<p class="muted" role="status">Carregando 100 melhores…</p>':'<p class="muted">Os 100 melhores estão indisponíveis agora. <button class="top-rated-retry">Tentar novamente</button></p>';target.querySelector('.top-rated-retry')?.addEventListener('click',()=>loadTopRated(true));return;}
- target.innerHTML=['movie','series'].map(type=>{const rows=topRatedResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'100 melhores filmes':'100 melhores séries'}</h2><button data-top-rated-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Nota IMDb via Cinemeta</p>';
+ target.innerHTML=['movie','series'].map(type=>{const rows=topRatedResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'100 melhores filmes':'100 melhores séries'}</h2><button data-top-rated-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Nota IMDb via Cinemeta</p>'+(topRatedStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
  target.querySelectorAll('[data-top-rated-type]').forEach(button=>button.onclick=()=>{discoveryScroll=window.scrollY;discoveryRailOffsets=[...document.querySelectorAll('#discovery-highlights .poster-rail, #discovery-top-rated .poster-rail')].map(rail=>rail.scrollLeft);topRatedView=button.dataset.topRatedType;discover();window.scrollTo(0,0);});wireImages();
 }
 async function loadTopRated(force=false){
@@ -898,7 +957,7 @@ async function loadTopRated(force=false){
  const exclude=new Set(items.map(item=>`${item.type}:${item.id}`));
  topRatedPending=Promise.all([recommendationEngine.topRated('movie',{exclude}),recommendationEngine.topRated('series',{exclude})]);
  renderTopRated();
- try{const results=await topRatedPending;topRatedResults=[...results[0].items,...results[1].items];topRatedAt=Math.min(results[0].at,results[1].at);}catch{}finally{topRatedPending=null;if(tab==='discover'&&!topRatedView)renderTopRated();}
+ try{const results=await topRatedPending;topRatedResults=[...results[0].items,...results[1].items];topRatedAt=Math.min(results[0].at,results[1].at);topRatedStale=results.some(result=>result.stale);}catch{topRatedStale=topRatedResults.length>0;}finally{topRatedPending=null;if(tab==='discover'&&!topRatedView)renderTopRated();}
 }
 function renderRecommendations(){
   const target=$('#recommendation-grid');if(!target)return;
@@ -942,13 +1001,17 @@ async function loadRecommendations(force=false){
  }catch(error){if(status.isConnected)status.textContent='Não consegui atualizar agora. Suas sugestões foram mantidas. '+error.message;}
  finally{discoveryRefreshing=false;const active=$('#refresh-recommendations');if(active){active.disabled=false;active.textContent='Mostrar outras sugestões';}}
 }
-function renderCaptureMatches(target,response,coverLines){
+let scanMatches=null;
+function renderCaptureMatches(target,response,coverLines,restoring=false){
     captureEvidence=coverLines ? response.reading || prepareCoverReading({},coverLines,cameraReading).title || coverTitlePhrase(coverLines) : '';
-    searchResults = captureMemory.prioritize(captureEvidence,response.items);
+    searchResults = restoring ? response.items : captureMemory.prioritize(captureEvidence,response.items);
     if (coverLines && searchResults[0]?.matchScore >= .65 && (!searchResults[1] || searchResults[0].matchScore - searchResults[1].matchScore >= .04)) {
       const field = $('#scan-query');
       if (field) field.value = searchResults[0].originalName || searchResults[0].name;
     }
+    if(tab==='scan'&&scanPhoto&&!restoring)scanMatches={
+      response:{...response,items:searchResults},lines:coverLines,query:$('#scan-query')?.value||''
+    };
     const assisted = searchResults.some(item => item.suggested) || ['assisted','vision'].includes(response.mode);
     target.innerHTML = `<div class="section-heading"><h2>${assisted ? 'Possíveis correspondências' : 'Resultados'}</h2><span class="count">${searchResults.length} ${searchResults.length===1?'título':'títulos'}</span></div>${assisted && searchResults.length ? `<p class="muted">${response.mode==='vision'?'O Gemini analisou a imagem e conferi os nomes no catálogo.':'Conferi variações do texto e pistas da capa.'} Confira a imagem e o ano antes de adicionar.</p>` : ''}${searchResults.length ? `<div id="result-grid" data-capture="${Boolean(coverLines)}">${grid(searchResults)}</div>` : '<div class="empty"><p>Nenhum título encontrado. Tente o nome original ou ajuste o texto da capa.</p></div>'}`;
 
@@ -985,15 +1048,34 @@ async function analyzeCameraOnline(){
  }catch(error){if(sequence===cameraSequence&&status?.isConnected)status.textContent=error.message;}
  finally{if(button?.isConnected)button.disabled=false;}
 }
+let searchTimer, searchController;
+function cancelSearch(){
+  clearTimeout(searchTimer);
+  searchController?.abort();
+  searchGeneration++;
+}
+function bindSearch(form,input){
+  form.onsubmit=event=>{event.preventDefault();runSearch(input.value);};
+  input.addEventListener('input',event=>{
+    cancelSearch();
+    const value=input.value.trim();
+    if(tab==='scan'&&scanMatches)scanMatches.query=input.value;
+    if(value.length<3||value.length>150)$('#search-results').replaceChildren();
+    if(!event.isComposing&&value.length>=3&&value.length<=150)
+      searchTimer=setTimeout(()=>{if(input.isConnected)runSearch(value);},450);
+  });
+}
 async function runSearch(query, coverLines = null) {
   const target = $('#search-results');
   if (!target) return;
   query = query.trim();
   if (query.length < 2) { toast('Digite pelo menos duas letras.'); return; }
-  const generation = ++searchGeneration;
+  cancelSearch();
+  const generation = searchGeneration;
+  const controller=searchController=new AbortController();
   target.innerHTML = '<div class="loading" role="status">Procurando sua próxima história…</div>';
   try {
-    const response = coverLines && apiBase === 'local' ? { items: await identifyCover(coverLines,fetch,{enrich:enrichCameraTitle}), mode: 'assisted' } : await api(`/api/search?q=${encodeURIComponent(query)}`);
+    const response = coverLines && apiBase === 'local' ? { items: await identifyCover(coverLines,abortableFetch(controller.signal),{enrich:enrichCameraTitle}), mode: 'assisted' } : await api(`/api/search?q=${encodeURIComponent(query)}`,{signal:controller.signal});
     if (generation !== searchGeneration || !target.isConnected) return;
     renderCaptureMatches(target,response,coverLines);
     if(coverLines&&(!searchResults.length||!coverTitlePhrase(coverLines)||!searchResults.some(item=>item.matchScore>=.72&&!item.partialTitle&&!item.ambiguousTitle))&&cameraAuto()&&onlineAI.configured()&&scanPhoto&&cameraAttempt!==cameraSequence){analyzeCameraOnline();return;}
@@ -1002,7 +1084,12 @@ async function runSearch(query, coverLines = null) {
       target.insertAdjacentHTML('beforeend', '<div id="vision-status" class="notice" role="status">Comparando as capas com IA no aparelho…</div>');
       window.CenaAndroid.compareCovers(String(generation), JSON.stringify(searchResults.filter(item => item.poster).slice(0,4).map(item => ({ id: item.id, poster: item.poster }))));
     }
-  } catch (error) { if (generation === searchGeneration && target.isConnected) target.innerHTML = `<div class="error" role="alert">${escape(error.message)}</div>`; }
+  } catch (error) {
+    if (generation !== searchGeneration || !target.isConnected) return;
+    const message=apiBase==='local'?(!navigator.onLine?'Sem conexão com a internet.':'Não consegui consultar o catálogo agora.'):error.message;
+    target.innerHTML=`<div class="error"><p role="alert">${escape(message)}</p><button class="secondary" data-retry-search>Tentar novamente</button></div>`;
+    target.querySelector('[data-retry-search]').onclick=()=>runSearch(query,coverLines);
+  } finally { if(searchController===controller)searchController=null; }
 }
 function scan() {
   main.innerHTML = `
@@ -1031,27 +1118,32 @@ function scan() {
         <div class="search-row"><textarea id="scan-query" rows="1" placeholder="Nome do filme ou série" minlength="2" maxlength="150" required></textarea><button class="primary">Buscar</button></div>
       </form>
       <div id="detected-lines"></div>
-      <div id="search-results"></div>
+      <p class="notice" data-search-preview ${config?.searchMode==='sample'?'':'hidden'}>Busca de demonstração com títulos de amostra. Configure a TMDB no servidor para consultar o catálogo.</p><div id="search-results"></div>
     </section>
     <details class="scan-help scan-info"><summary>Como o reconhecimento funciona</summary><p>${native?'Você pode fotografar, escolher um print ou usar Compartilhar → CENA. A leitura inicial e a comparação local acontecem no aparelho. O Gemini online pode analisar o recorte quando você pedir ou ativar a opção automática.':'Na prévia web, escolha ou fotografe a capa e digite o título. O reconhecimento automático está no aplicativo Android.'}</p></details>`;
   $('#camera-ai-action').onclick=analyzeCameraOnline;$('#camera-ai-auto').onchange=e=>storage.setItem('cena.camera.online.v1',JSON.stringify(e.target.checked));
   $('#take-photo').onclick = () => { cameraSequence++;if (native) window.CenaAndroid.scanCover(); else { $('#photo-input').setAttribute('capture', 'environment'); $('#photo-input').click(); } };
   $('#pick-image').onclick = () => { cameraSequence++;if (native) window.CenaAndroid.pickImage(); else { $('#photo-input').removeAttribute('capture'); $('#photo-input').click(); } };
-  $('#scan-search').onsubmit = event => { event.preventDefault(); runSearch($('#scan-query').value); };
+  bindSearch($('#scan-search'),$('#scan-query'));
+  if(scanPhoto&&scanMatches){
+    $('#scan-query').value=scanMatches.query;
+    renderCaptureMatches($('#search-results'),scanMatches.response,scanMatches.lines,true);
+  }
+  if(scanPhoto)showCameraReading(cameraReading);
 }
 $('#photo-input').onchange = event => {
   const file = event.target.files[0];
   if (!file) return;
   if (!file.type.startsWith('image/') || file.size > 15 * 1024 * 1024) { toast('Escolha uma imagem de até 15 MB.'); return; }
   if (scanPhoto) URL.revokeObjectURL(scanPhoto);
-  cameraSequence++;cameraReading=null;cameraRegions=[];cameraLines=[];scanPhoto = URL.createObjectURL(file);
+  cameraSequence++;scanMatches=null;cameraReading=null;cameraRegions=[];cameraLines=[];scanPhoto = URL.createObjectURL(file);
   setTab('scan'); $('#scan-query').focus();
   event.target.value = '';
 };
 window.CenaNativeResult = result => {
   if (result.error) { toast(result.error); return; }
   if ($('#detail').open) $('#detail').close();
-  cameraSequence++;if(scanPhoto.startsWith('blob:'))URL.revokeObjectURL(scanPhoto);scanPhoto=typeof result.image==='string'&&result.image.startsWith('data:image/jpeg;base64,')?result.image:'';
+  cameraSequence++;scanMatches=null;if(scanPhoto.startsWith('blob:'))URL.revokeObjectURL(scanPhoto);scanPhoto=typeof result.image==='string'&&result.image.startsWith('data:image/jpeg;base64,')?result.image:'';
   const input = coverInput(result);cameraLines=input.lines;cameraReading=input.reading;cameraRegions=Array.isArray(result.regions)?result.regions:[];
   setTab('scan');showCameraReading(cameraReading);
   const lines = (result.lines || []).filter(line => typeof line === 'string' && line.trim().length > 2);
@@ -1070,6 +1162,7 @@ window.CenaVisualResult = result => {
   if (!status) return;
   if (result.status === 'ok' && Array.isArray(result.scores) && result.scores.length) {
     searchResults = captureMemory.prioritize(captureEvidence,rankWithVision(searchResults,result.scores));
+    if(scanMatches)scanMatches.response.items=searchResults;
     const area = $('#result-grid');
     if (area) {
       area.innerHTML = grid(searchResults);
@@ -1106,7 +1199,7 @@ async function save(item, status = 'watchlist', capture = null) {
     sendTraktInventory();
     const message=status==='watched'?'Marcado como assistido.':'Adicionado à sua lista.';
     if(detail?.isConnected&&$('#detail').open&&detailItem?.id===item.id&&detailItem.type===item.type){
-      showDetail(detailItem,true,capture);
+      showDetail(detailItem,!$('#detail-loading')?.textContent,capture);
       syncDetailActions(message);
     }else toast(message);
     refreshCurrentView();
@@ -1159,8 +1252,11 @@ function translateSynopsis(text) {
   return promise;
 }
 
+let synopsisView=0;
 function mountSynopsis(item, awaitingDetails=false) {
-  const synopsis=$('#detail-synopsis'),expand=$('#synopsis-expand'),status=$('#synopsis-status'),retry=$('#synopsis-retry');
+  const view=++synopsisView;
+  const synopsis=$('#detail-synopsis'),expand=$('#synopsis-expand'),status=$('#synopsis-status'),retry=$('#synopsis-retry'),cancel=$('#synopsis-cancel');
+  retry.hidden=true;cancel.hidden=true;
   const source=String(item.description||item.plot||'').trim().slice(0,4000);
   const localized=String(item.portugueseSynopsis||'').trim();
   function show(text, credit=''){
@@ -1180,21 +1276,31 @@ function mountSynopsis(item, awaitingDetails=false) {
   if(awaitingDetails){show(source);return;}
   if(!source){show('Sem sinopse no catálogo.');return;}
   if(typeof window.CenaAndroid?.translateCatalogSynopsis!=='function'){show(source);return;}
-  retry.onclick=async()=>{
+  let attempt=0;
+  const translate=async()=>{
+    const request=++attempt;
     retry.hidden=true;
-    expand.setAttribute('aria-expanded','false');
-    expand.textContent='Ler sinopse completa';
-    synopsis.classList.add('synopsis-clamp');
-    show('','Preparando a tradução. O primeiro uso pode baixar um modelo.');
+    cancel.hidden=false;
+    show(source,'Traduzindo para português… O primeiro uso pode precisar baixar um modelo.');
     const result=await translateSynopsis(source);
-    if(!synopsis.isConnected || !$('#detail').open)return;
+    if(view!==synopsisView||request!==attempt||!synopsis.isConnected||!$('#detail').open)return;
+    if(document.activeElement===cancel)expand.hidden?$('#trailer-link').focus():expand.focus();
+    cancel.hidden=true;
     if(result)show(result.synopsis,result.status==='translated'?'Tradução automática do Google':'');
     else{
       show(source,'Tradução indisponível. Texto original do catálogo.');
       retry.hidden=false;
     }
   };
-  retry.click();
+  retry.onclick=translate;
+  cancel.onclick=()=>{
+    attempt++;
+    cancel.hidden=true;
+    retry.hidden=false;
+    show(source,'Mostrando o texto original.');
+    retry.focus();
+  };
+  translate();
 }
 
 let librarySendRequest=0,librarySendPending=null;
@@ -1323,6 +1429,7 @@ function refreshEpisodeManager(){
  const target=$('#episode-manager'),view=episodeView;
  if(!target||!view||detailItem?.id!==view.id)return;
  if(view.scope!==episodeScope()){mountEpisodeManager(detailItem);return;}
+ const restoreFocus=preserveFocus(target,'summary,select,button');
  const old=target.querySelector('details');if(old)view.open=old.open;
  const all=manualEpisodes(),videos=view.videos||[];
  const seasons=[...new Set(videos.map(e=>e.season))];
@@ -1331,6 +1438,7 @@ function refreshEpisodeManager(){
  const rows=videos.filter(e=>e.season===view.season);
  const count=videos.filter(seen).length;
  target.innerHTML=`<details class="episode-manager" ${view.open?'open':''}><summary><span><strong>Temporadas e episódios</strong><small>${videos.length?count+' de '+videos.length+' marcados como vistos':'Veja e marque episódios individualmente'}</small></span><span aria-hidden="true">›</span></summary><div class="episode-manager-body">${view.loading?'<p role="status">Carregando episódios…</p>':view.error?'<p class="error">'+escape(view.error)+'</p><button id="episode-retry" class="secondary">Tentar novamente</button>':videos.length?`<label for="episode-season">Temporada</label><select id="episode-season">${seasons.map(s=>`<option value="${s}" ${s===view.season?'selected':''}>${s===0?'Especiais':'Temporada '+s}</option>`).join('')}</select><p class="muted">${rows.filter(seen).length} de ${rows.length} episódios vistos nesta temporada. Marcação local nunca altera o Trakt. Você pode enviar ao Nuvio separadamente.</p><div class="episode-list">${rows.map(e=>{const key=episodeIdentity(view.item,e),record=all[key],sources=remoteEpisodeSources(view.item,e),future=Date.parse(e.released)>Date.now(),busy=episodePending.has(key);return `<article class="episode-row"><div class="episode-main"><span class="episode-number">E${String(e.episode).padStart(2,'0')}</span><div><strong>${escape(e.title||'Episódio '+e.episode)}</strong><small>${escape([...sources,...(record?['CENA']:[])].join(' + ')|| (future?'Ainda não lançado':'Não marcado'))}</small></div><button class="episode-check" data-episode="${e.episode}" aria-pressed="${Boolean(record||sources.length)}" ${busy||future||sources.length?'disabled':''}>${record||sources.length?'✓':'Marcar visto'}</button></div>${record?`<div class="episode-sync-actions">${e.season>0&&nuvioState.active&&nuvioState.scope&&typeof window.CenaAndroid?.markNuvioEpisode==='function'&&!sources.includes('Nuvio')&&!record.nuvio?'<button class="secondary" data-send-episode="'+e.episode+'" data-destination="Nuvio" '+(busy?'disabled':'')+'>Enviar ao Nuvio</button>':''}<small role="status">${escape(record.message||'Salvo neste aparelho')}</small></div>`:''}</article>`;}).join('')}</div>`:'<p>Abra para consultar o catálogo.</p>'}</div></details>`;
+ restoreFocus();
  const details=target.querySelector('details');details.ontoggle=()=>{view.open=details.open;if(view.open&&!view.videos&&!view.loading&&!view.error)loadEpisodeCatalog(view);};
  const retry=target.querySelector('#episode-retry');if(retry)retry.onclick=()=>loadEpisodeCatalog(view);
  const season=target.querySelector('#episode-season');if(season)season.onchange=()=>{view.season=Number(season.value);refreshEpisodeManager();};
@@ -1344,8 +1452,12 @@ async function loadEpisodeCatalog(view){
 window.CenaManualEpisodeResult=result=>{
  for(const [key,pending] of episodePending){if(pending.request!==result.requestId)continue;episodePending.delete(key);const data=manualEpisodes(),record=data[key];if(record){if(result.ok)record[pending.dest.toLowerCase()]=true;record.message=result.ok?'Confirmado no '+pending.dest:result.error||'Envio não confirmado. Tente novamente.';storage.setItem(manualEpisodeKey,JSON.stringify(data));}refreshEpisodeManager();break;}
 };
+function detailFacts(item){return `${item.runtime ? `<p><strong>Duração:</strong> ${escape(item.runtime)}</p>` : ''}${item.directors?.length ? `<p><strong>Direção:</strong> ${escape(item.directors.join(', '))}</p>` : ''}${item.cast?.length ? `<p><strong>Elenco:</strong> ${escape(item.cast.slice(0,12).join(', '))}</p>` : ''}${item.detailError ? `<p role="alert">${escape(item.detailError)}</p>` : ''}`;}
 function showDetail(item, enriched = false, capture = null) {
   if (!item) return;
+  const dialog=$('#detail');
+  if(!dialog.open)detailOpener=document.activeElement;
+  const restoreFocus=preserveFocus(dialog,'button,a,input,select,textarea,summary');
   localAI.cancel();similarTicket++;
   detailItem = item;
   if(titleArtwork(item,item.poster))persistArtwork(item,item.poster);
@@ -1358,7 +1470,7 @@ function showDetail(item, enriched = false, capture = null) {
   </section>` : '';
   const addLabel=saved?.status==='watchlist'?'✓ Está na minha lista':'+ Quero assistir';
   const syncHint='';
-  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2>${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">▶</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">↗</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ↗</a></div></section>${captureReview}<div id="detail-list-actions"><button class="primary wide" id="add-title">${addLabel}</button></div><p id="detail-action-status" role="status" aria-live="polite"></p>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p>${item.runtime ? `<p><strong>Duração:</strong> ${escape(item.runtime)}</p>` : ''}${item.directors?.length ? `<p><strong>Direção:</strong> ${escape(item.directors.join(', '))}</p>` : ''}${item.cast?.length ? `<p><strong>Elenco:</strong> ${escape(item.cast.slice(0,12).join(', '))}</p>` : ''}${item.detailError ? `<p role="alert">${escape(item.detailError)}</p>` : ''}${saved ? `<div class="status-label">✓ ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? '<p class="muted">✓ Assistido confirmado no histórico Nuvio.</p>' : ''}${saved?.watchedSource === "Trakt" ? '<p class="muted">✓ Assistido confirmado no histórico Trakt.</p>' : ''}<div class="actions"><button class="secondary" id="rate-title">☆ Avaliar</button><button class="secondary" id="share-title">↗ Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? '↺ Rever depois' : '✓ Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover da lista</button><section class="notice" id="remove-confirmation" hidden><p>Remover este título da sua lista?</p><div class="actions"><button class="secondary" id="cancel-remove">Cancelar</button><button class="danger" id="confirm-remove">Remover título</button></div><p role="status"></p></section>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">✧ Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
+  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2>${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><button class="link-button" id="synopsis-cancel" hidden>Manter texto original</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">▶</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">↗</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ↗</a></div></section>${captureReview}<div id="detail-list-actions"><button class="primary wide" id="add-title">${addLabel}</button></div><p id="detail-action-status" role="status" aria-live="polite"></p>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p><div id="detail-facts">${detailFacts(item)}</div>${saved ? `<div class="status-label">✓ ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? '<p class="muted">✓ Assistido confirmado no histórico Nuvio.</p>' : ''}${saved?.watchedSource === "Trakt" ? '<p class="muted">✓ Assistido confirmado no histórico Trakt.</p>' : ''}<div class="actions"><button class="secondary" id="rate-title">☆ Avaliar</button><button class="secondary" id="share-title">↗ Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? '↺ Rever depois' : '✓ Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover da lista</button><section class="notice" id="remove-confirmation" hidden><p>Remover este título da sua lista?</p><div class="actions"><button class="secondary" id="cancel-remove">Cancelar</button><button class="danger" id="confirm-remove">Remover título</button></div><p role="status"></p></section>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">✧ Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
   mountDirectSend($('#add-title'),item);
   mountTrailer(item);
   $('#add-title').onclick = () => {
@@ -1378,6 +1490,7 @@ function showDetail(item, enriched = false, capture = null) {
       const results = $('#result-grid[data-capture="true"]');
       if(results){
         searchResults=searchResults.filter(row=>row.id!==item.id||row.type!==item.type);
+        if(tab==='scan'&&scanMatches)scanMatches.response.items=searchResults;
         results.innerHTML=searchResults.length ? grid(searchResults) : '<p class="muted">Nenhuma outra opção. Ajuste o título ou escolha outra imagem.</p>';
         const count=$('#search-results .count');
         if(count)count.textContent=`${searchResults.length} ${searchResults.length===1?'título':'títulos'}`;
@@ -1409,9 +1522,10 @@ function showDetail(item, enriched = false, capture = null) {
   wireImages();
   if (!$('#detail').open) { $('#detail').showModal(); $('#detail').scrollTop = 0; }
   mountSynopsis(item,!enriched);
+  restoreFocus();
   if (!enriched) getTitleDetails(item).then(details => {
     if ($('#detail').open && detailItem === item) {
-      if(busy||$('#remove-confirmation:not([hidden])')||$('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||document.activeElement?.closest('#title-collections,#title-feedback,#episode-manager,.detail-summary')) { const status=$('#detail-loading'); if(status) status.textContent=''; mountSynopsis(details); mountTrailer(details); }
+      if(busy||$('#remove-confirmation:not([hidden])')||$('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||$('#detail-content').contains(document.activeElement)&&document.activeElement!==$('#detail-content')) { const status=$('#detail-loading'); if(status) status.textContent=''; mountSynopsis(details); mountTrailer(details); $('#detail-facts').innerHTML=detailFacts(details); detailItem=details; }
       else showDetail(details, true, capture);
     }
   }).catch(() => { const status = $('#detail-loading'); if (status && detailItem === item) {status.textContent = 'Não consegui carregar a ficha completa.';mountSynopsis(item);} });
@@ -1429,7 +1543,7 @@ function validBase(value) {
 function connect(remoteSettings=false) {
   if (!remoteSettings&&(native||apiBase==='local')) { localConnection(); return; }
   const connected = Boolean(connection);
-  main.innerHTML = `<div class="eyebrow">SUA LISTA, EM MAIS TELAS</div><h1>Perfil</h1><p class="muted">O CENA publica sua lista como um complemento de catálogo, separado da biblioteca interna do player.</p><div class="panel"><h2>Servidor do CENA</h2><p>Use o mesmo servidor no celular e no player. Para outro aparelho, o endereço precisa ser acessível pela rede.</p><form id="server-form"><label for="server-url">Endereço do servidor</label><input id="server-url" type="url" value="${escape(apiBase)}" placeholder="https://seu-servidor.exemplo" required><div class="actions"><button class="secondary" type="submit">${connected ? 'Atualizar conexão' : 'Conectar servidor'}</button></div></form></div><div class="panel"><h2>CENA · Quero assistir</h2>${connected ? '<p class="connection-status">Lista conectada ao servidor</p>' : '<p>Crie sua lista para gerar o link do complemento.</p>'}${connected ? `<label for="manifest-url">Link do complemento — acesso somente à leitura</label><textarea class="url-field" id="manifest-url" readonly>${escape(connection.manifestUrl)}</textarea><div class="actions"><button class="primary" id="copy-addon">Copiar link</button><button class="secondary" id="refresh-list">Atualizar lista</button></div>` : '<button class="primary" id="create-list">Criar minha lista</button>'}</div>${config && !config.publicConfigured ? '<div class="notice">Servidor em modo local. Configure PUBLIC_BASE_URL com um endereço HTTPS acessível para instalar o complemento em outro aparelho.</div>' : ''}<div class="step"><b>1</b><span>No Stremio, abra Complementos e instale pelo link do manifest acima.</span></div><div class="step"><b>2</b><span>No Nuvio, tente instalar o mesmo manifest na área de complementos. A compatibilidade ainda precisa ser testada no aparelho.</span></div><div class="step"><b>3</b><span>Procure “CENA · Filmes para assistir” ou “CENA · Séries para assistir”. Após uma alteração, atualize o catálogo no player.</span></div><div class="notice">Esta versão sincroniza o conteúdo do catálogo. O que você assistir no player ainda não volta automaticamente para o CENA.</div>${connected ? '<div class="panel"><h2>Guardar acesso à lista</h2><p>O código abaixo permite editar sua lista em outro dispositivo. Guarde em local privado. Não compartilhe com o player.</p><button class="secondary" id="export-connection">Copiar código de recuperação</button></div>' : ''}<div class="panel"><h2>Já tem uma lista?</h2><form id="restore-form"><label for="restore-code">Código de recuperação</label><textarea id="restore-code" class="url-field" placeholder="Cole seu código privado aqui" required></textarea><div class="actions"><button class="secondary" type="submit">Recuperar lista</button></div></form></div><p class="attribution">Metadados e imagens: TMDB. Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB. <a href="https://www.themoviedb.org" target="${native?'_self':'_blank'}" rel="noopener noreferrer">Sobre o TMDB</a></p>`;
+  main.innerHTML = `<div class="eyebrow">SUA LISTA, EM MAIS TELAS</div><h1>Conexões</h1><p class="muted">O CENA publica sua lista como um complemento de catálogo, separado da biblioteca interna do player.</p><div class="panel"><h2>Servidor do CENA</h2><p>Use o mesmo servidor no celular e no player. Para outro aparelho, o endereço precisa ser acessível pela rede.</p><form id="server-form"><label for="server-url">Endereço do servidor</label><input id="server-url" type="url" value="${escape(apiBase)}" placeholder="https://seu-servidor.exemplo" required><div class="actions"><button class="secondary" type="submit">${connected ? 'Atualizar conexão' : 'Conectar servidor'}</button></div></form></div><div class="panel"><h2>CENA · Quero assistir</h2>${connected ? '<p class="connection-status">Lista conectada ao servidor</p>' : '<p>Crie sua lista para gerar o link do complemento.</p>'}${connected ? `<label for="manifest-url">Link do complemento — acesso somente à leitura</label><textarea class="url-field" id="manifest-url" readonly>${escape(connection.manifestUrl)}</textarea><div class="actions"><button class="primary" id="copy-addon">Copiar link</button><button class="secondary" id="refresh-list">Atualizar lista</button></div>` : '<button class="primary" id="create-list">Criar minha lista</button>'}</div>${config && !config.publicConfigured ? '<div class="notice">Servidor em modo local. Configure PUBLIC_BASE_URL com um endereço HTTPS acessível para instalar o complemento em outro aparelho.</div>' : ''}<div class="step"><b>1</b><span>No Stremio, abra Complementos e instale pelo link do manifest acima.</span></div><div class="step"><b>2</b><span>No Nuvio, tente instalar o mesmo manifest na área de complementos. A compatibilidade ainda precisa ser testada no aparelho.</span></div><div class="step"><b>3</b><span>Procure “CENA · Filmes para assistir” ou “CENA · Séries para assistir”. Após uma alteração, atualize o catálogo no player.</span></div><div class="notice">Esta versão sincroniza o conteúdo do catálogo. O que você assistir no player ainda não volta automaticamente para o CENA.</div>${connected ? '<div class="panel"><h2>Guardar acesso à lista</h2><p>O código abaixo permite editar sua lista em outro dispositivo. Guarde em local privado. Não compartilhe com o player.</p><button class="secondary" id="export-connection">Copiar código de recuperação</button></div>' : ''}<div class="panel"><h2>Já tem uma lista?</h2><form id="restore-form"><label for="restore-code">Código de recuperação</label><textarea id="restore-code" class="url-field" placeholder="Cole seu código privado aqui" required></textarea><div class="actions"><button class="secondary" type="submit">Recuperar lista</button></div></form></div><p class="attribution">Metadados e imagens: TMDB. Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB. <a href="https://www.themoviedb.org" target="${native?'_self':'_blank'}" rel="noopener noreferrer">Sobre o TMDB</a></p>`;
   $('#server-form').onsubmit = async event => {
     event.preventDefault();
     const previous = { apiBase, config, connection };
@@ -1457,6 +1571,7 @@ function connect(remoteSettings=false) {
 }
 async function refresh() {
   config = await api('/api/config');
+  for(const preview of main.querySelectorAll('[data-search-preview]'))preview.hidden=config.searchMode!=='sample';
   if(apiBase==='local' && !connection) { connection=await api('/api/libraries',{method:'POST'}); persist(); }
   if (connection) { const result = await api(`/api/libraries/${connection.id}`); connection = { id: result.id, writeToken: result.writeToken, manifestUrl: result.manifestUrl }; items = result.items; persist(); }
   libraryLoad='ready';
@@ -1478,7 +1593,7 @@ function renderTraktPanel() {
 }
 
 function localConnection() {
-  main.innerHTML = `<div class="connections-heading"><h1>Perfil</h1><p>Contas, sincronização e preferências do CENA.</p></div>
+  main.innerHTML = `<div class="connections-heading"><h1>Conexões</h1><p>Contas, sincronização e preferências do CENA.</p></div>
     <section class="profile-services" aria-labelledby="profile-services-title"><h2 id="profile-services-title">Conexões</h2><div class="connection-jumps" aria-label="Serviços">
     <button data-service="nuvio-panel"><strong>Nuvio</strong><small>Perfil e progresso</small></button>
     <button data-service="trakt-panel"><strong>Trakt</strong><small>Lista e histórico</small></button>
@@ -1543,7 +1658,7 @@ function localConnection() {
 // Render a 9:16 PNG locally. Photo captures never leave the device.
 const story=createStoryEditor({$,escape,storage,getItems:()=>items,native,artworkResolver,persistArtwork,toast,wireStreaming});
 document.querySelectorAll('nav [data-tab]').forEach(button => button.onclick = () => {if(button.dataset.tab===tab&&tab!=='profile'){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return;}setTab(button.dataset.tab);});
-$('nav [data-tab=profile]').addEventListener('click',()=>{historyMode='stats';historyDedicated=false;historyMedia='';},true);
+
 $('#profile-shortcut').onclick=()=>setTab('connect');
 $('#search-shortcut').onclick = () => { setTab('library'); $('#query').focus(); };
 function animateBrand(){
@@ -1557,7 +1672,14 @@ $('.brand').onclick = event => { event.preventDefault(); setTab('home'); animate
 if(document.readyState==='complete')requestAnimationFrame(animateBrand);
 else window.addEventListener('load',()=>requestAnimationFrame(animateBrand),{once:true});
 $('#detail .close').onclick = () => $('#detail').close();
-$('#detail').addEventListener('close',()=>{similarTicket++;localAI.cancel();refreshCurrentView();});
+$('#detail').addEventListener('close',()=>{
+  synopsisView++;similarTicket++;localAI.cancel();refreshCurrentView();
+  const prior=detailOpener;detailOpener=null;
+  if(prior?.isConnected){prior.focus({preventScroll:true});return;}
+  if(prior?.dataset.id&&prior.dataset.type){
+    main.querySelector(`[data-id="${CSS.escape(prior.dataset.id)}"][data-type="${CSS.escape(prior.dataset.type)}"]`)?.focus({preventScroll:true});
+  }
+});
 $('#detail').onclick = event => { if (event.target === $('#detail')) { const r = $('#detail').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('#detail').close(); } };
 if (stored?.id && stored?.writeToken) connection = { id: stored.id, writeToken: stored.writeToken, manifestUrl: stored.manifestUrl };
 async function loadInitialLibrary(){

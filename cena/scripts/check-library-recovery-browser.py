@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='cena-recovery-') as directory:
                     state['config_attempts'] += 1
                     if state['config_attempts'] == 1:
                         return route.fulfill(status=503, body='Serviço indisponível')
-                    return route.fulfill(json={})
+                    return route.fulfill(content_type="application/json", body="{}")
                 if route.request.method == 'PUT':
                     state['items'] = [route.request.post_data_json]
                 if route.request.method == 'DELETE':
