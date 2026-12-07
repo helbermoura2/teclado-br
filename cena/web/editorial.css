@@ -417,3 +417,5 @@ dialog{width:calc(100% - 20px);max-width:640px;max-height:92dvh;border:1px solid
 .trailer-copy small { color: #e0cfee; font-size: 12px; }
 .trailer-arrow { color: #e0c6ff; }
 .trailer-search { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: #e0c6ff; }
+
+#detail-action-status:empty, #remove-confirmation [role=status]:empty { display: none; }

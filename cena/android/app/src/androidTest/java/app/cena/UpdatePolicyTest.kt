@@ -25,5 +25,15 @@ class UpdatePolicyTest {
     }
     @Test fun verifiesReleaseAndComparesVersionNumbers(){val value=UpdatePolicy.parse(release());assertEquals("0.17.0",value.getString("version"));assertTrue(UpdatePolicy.newer("0.17.0","0.16.9"));assertFalse(UpdatePolicy.newer("0.16.0","0.16.0"))}
     @Test fun rejectsOtherHostsHashesAndOversizedFiles(){for((key,value) in listOf("browser_download_url" to "https://example.com/CENA-0.17.0.apk","digest" to "sha256:bad","size" to 100000001)){val r=release();r.getJSONArray("assets").getJSONObject(0).put(key,value);rejected(r)}}
+    @Test fun spaceCheckReservesRoomBeforeDownload() {
+        val apk = 65_000_000L
+        UpdatePolicy.checkDownloadSpace(apk + 16L * 1024 * 1024, apk)
+        try {
+            UpdatePolicy.checkDownloadSpace(apk, apk)
+            fail("O download exige espaço adicional")
+        } catch (failure: UpdateFailure) {
+            assertTrue(failure.message.orEmpty().contains("Espaço insuficiente"))
+        }
+    }
     @Test fun rejectsMalformedTagsAndDifferentApkNames(){val a=release().put("tag_name","v0.17.0-evil");rejected(a);val b=release();b.getJSONArray("assets").getJSONObject(0).put("name","other.apk");rejected(b)}
 }

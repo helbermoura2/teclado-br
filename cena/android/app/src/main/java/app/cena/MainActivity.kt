@@ -7,13 +7,20 @@ import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
+import android.view.Gravity
+import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Button
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +39,33 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
+    private lateinit var startupPanel: LinearLayout
+    private lateinit var startupMessage: TextView
+    private lateinit var startupSpinner: ProgressBar
+    private lateinit var startupRetry: Button
+    private val startUrl get() = "https://appassets.androidplatform.net${assetPrefix}index.html"
+    private val startupTimeout = Runnable { if (!pageReady && !isDestroyed) showStartupError() }
+
+    private fun openStartPage() {
+        pageReady = false
+        web.stopLoading()
+        startupPanel.visibility = View.VISIBLE
+        startupMessage.text = "Abrindo o CENA…"
+        startupSpinner.visibility = View.VISIBLE
+        startupRetry.visibility = View.GONE
+        web.removeCallbacks(startupTimeout)
+        web.postDelayed(startupTimeout, 20_000L)
+        web.loadUrl(startUrl)
+    }
+
+    private fun showStartupError() {
+        web.removeCallbacks(startupTimeout)
+        startupMessage.text = "Não consegui abrir o CENA."
+        startupSpinner.visibility = View.GONE
+        startupRetry.visibility = View.VISIBLE
+        startupPanel.visibility = View.VISIBLE
+    }
+
     private val updater by lazy { UpdateManager(this) { value -> if(pageReady)web.evaluateJavascript("window.CenaUpdateResult && window.CenaUpdateResult($value)",null) } }
     private val streaming by lazy { StreamingProviders(this) { value -> if(pageReady)web.evaluateJavascript("window.CenaStreamingResult && window.CenaStreamingResult($value)",null) } }
     private val installedVersion by lazy { packageManager.getPackageInfo(packageName, 0).versionName ?: "dev" }
@@ -224,6 +258,28 @@ class MainActivity : ComponentActivity() {
         val root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
         web = WebView(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        startupMessage = TextView(this).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        startupSpinner = ProgressBar(this)
+        startupRetry = Button(this).apply {
+            text = "Tentar novamente"
+            setOnClickListener { openStartPage() }
+        }
+        startupPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xff101017.toInt())
+            val spacing = (24 * resources.displayMetrics.density).toInt()
+            setPadding(spacing, spacing, spacing, spacing)
+            addView(startupSpinner)
+            addView(startupMessage)
+            addView(startupRetry)
+        }
+        root.addView(startupPanel, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
@@ -248,6 +304,12 @@ class MainActivity : ComponentActivity() {
         web.addJavascriptInterface(Bridge(), "CenaAndroid")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame && request.url.toString() == startUrl) showStartupError()
+            }
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame && request.url.toString() == startUrl) showStartupError()
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.scheme == "https" && uri.host == "appassets.androidplatform.net" && uri.path?.startsWith(assetPrefix) == true) return false
@@ -264,7 +326,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
-        web.loadUrl("https://appassets.androidplatform.net${assetPrefix}index.html")
+        openStartPage()
         receiveImage(intent)
         seriesExecutor.scheduleWithFixedDelay({try{if(traktVisible)emitSeries()}catch(_:Exception){}},5,5,java.util.concurrent.TimeUnit.SECONDS)
         stremioExecutor.scheduleWithFixedDelay({
@@ -517,7 +579,7 @@ class MainActivity : ComponentActivity() {
             } catch (_: java.util.concurrent.RejectedExecutionException) {}
         }
 
-        @JavascriptInterface fun ready() = runOnUiThread { if(isDestroyed||isFinishing)return@runOnUiThread;pageReady = true; emitVisualModel();consumePending(); traktTask { }; stremioTask { };seriesTask();localModelTask{};nuvioVisible=true;startNuvioLoop();startHistoryLoop();historyTask();nuvioTask{nuvio.poll();nuvio.sync()} }
+        @JavascriptInterface fun ready() = runOnUiThread { if(isDestroyed||isFinishing)return@runOnUiThread;pageReady = true; web.removeCallbacks(startupTimeout); startupPanel.visibility = View.GONE; emitVisualModel();consumePending(); traktTask { }; stremioTask { };seriesTask();localModelTask{};nuvioVisible=true;startNuvioLoop();startHistoryLoop();historyTask();nuvioTask{nuvio.poll();nuvio.sync()} }
         @JavascriptInterface fun pickImage() = runOnUiThread {
             if (scanning) return@runOnUiThread
             try { gallery.launch("image/*") }
@@ -569,6 +631,7 @@ class MainActivity : ComponentActivity() {
     }
     private fun cleanPhoto() { photoFile?.delete(); croppedFile?.delete(); photoFile = null; croppedFile = null; photoUri = null }
     override fun onDestroy() {
+        if (::web.isInitialized) web.removeCallbacks(startupTimeout)
         pageReady=false
         updater.close()
         streaming.close()

@@ -108,12 +108,19 @@ function renderUpdatePanel(){const status=$('#update-status'),install=$('#update
 let traktState = { connected:false, configured:false, pending:[] };
 let traktWasConnected = false;
 let libraryReady=false, deferredTraktState=null;
+let libraryLoad='loading';
+function libraryLoadNotice(){
+  if(libraryLoad==='ready')return '';
+  if(libraryLoad==='loading')return '<p class="notice" role="status">Carregando sua lista…</p>';
+  return '<div class="notice"><p role="alert">Não consegui carregar sua lista. Tente novamente.</p><button class="secondary" data-retry-library>Tentar novamente</button></div>';
+}
 let cameraSequence=0,cameraAttempt=-1;
 let cameraLines=[];
 const cameraAuto=()=>{try{return JSON.parse(storage.getItem('cena.camera.online.v1')||'false')===true;}catch{return false;}};
 let cameraReading=null,cameraRegions=[];
 let scanPhoto = '', detectedLines = [], detailItem = null, searchGeneration = 0, busy = false;
 const main = $('#main');
+main.addEventListener('click',event=>{if(event.target.closest('[data-retry-library]'))loadInitialLibrary();});
 const stremioPanel=createStremioPanel({
   bridge:window.CenaAndroid,getItems:()=>items,traktConnected:()=>Boolean(traktState.connected),toast,
   onImport:async(result)=>{
@@ -751,7 +758,7 @@ window.addEventListener('pointercancel',()=>{if(resumePointer){resumePointer=fal
 function home() {
   const rail=$('#nuvio-home .resume-rail:not(.expanded)');if(rail){if(resumeInMotion()){deferResumeRefresh(true);return;}resumeHomeOffset=rail.scrollLeft;}
  const pending=items.filter(item=>item.status==='watchlist'&&!item.watchedEpisodes);
- main.innerHTML=`<section class="capture-hero" id="home-capture"><div class="capture-editorial"><h1>Que filme é esse?</h1><p>Descubra o título pela capa.</p><button class="primary" id="hero-scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>Fotografar capa</button></div><div class="capture-emblem" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce)" srcset="brand-still.webp"><source type="image/webp" srcset="brand-loop.webp"><img src="brand-mark.png" alt=""></picture></div></section><section id="nuvio-home"></section><section id="home-viewing"></section><section class="home-watchlist" id="home-watchlist"><div class="section-heading"><div><h2>Começar a assistir</h2></div><button id="see-all">${pending.length?`Ver todos · ${pending.length}`:'Seu catálogo'}</button></div>${pending.length?horizontalGrid(pending.slice(0,12)):'<p class="home-empty muted">Salve filmes e séries para encontrar aqui depois.</p><button class="secondary" id="empty-search">Buscar título</button>' }</section><section id="series-home" ${homeSections.series===false?'hidden':''}></section><section class="calendar-preview" id="home-calendar"></section><section id="home-recommendations" ${homeSections.recommendations===false?'hidden':''}><div class="section-heading"><div><h2>Para você</h2></div><button id="home-discover">Explorar</button></div><div id="home-recommendation-grid"></div></section><section id="recent-history" ${homeSections.recent===false?'hidden':''}></section>${viewingLegend()}<button class="home-sync" id="home-sync"><span class="sync-dot ${nuvioState.error||traktState.error?'pending':''}" aria-hidden="true"></span>${nuvioState.active?'Nuvio conectado':traktState.connected?'Trakt conectado':'Lista salva neste aparelho'}<span aria-hidden="true">→</span></button>`;
+ main.innerHTML=`<section class="capture-hero" id="home-capture"><div class="capture-editorial"><h1>Que filme é esse?</h1><p>Descubra o título pela capa.</p><button class="primary" id="hero-scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>Fotografar capa</button></div><div class="capture-emblem" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce)" srcset="brand-still.webp"><source type="image/webp" srcset="brand-loop.webp"><img src="brand-mark.png" alt=""></picture></div></section><section id="nuvio-home"></section><section id="home-viewing"></section><section class="home-watchlist" id="home-watchlist"><div id="home-library-load">${libraryLoadNotice()}</div><div class="section-heading"><div><h2>Começar a assistir</h2></div><button id="see-all">${pending.length?`Ver todos · ${pending.length}`:'Seu catálogo'}</button></div>${pending.length?horizontalGrid(pending.slice(0,12)):libraryLoad!=='ready'?'':'<p class="home-empty muted">Salve filmes e séries para encontrar aqui depois.</p><button class="secondary" id="empty-search">Buscar título</button>' }</section><section id="series-home" ${homeSections.series===false?'hidden':''}></section><section class="calendar-preview" id="home-calendar"></section><section id="home-recommendations" ${homeSections.recommendations===false?'hidden':''}><div class="section-heading"><div><h2>Para você</h2></div><button id="home-discover">Explorar</button></div><div id="home-recommendation-grid"></div></section><section id="recent-history" ${homeSections.recent===false?'hidden':''}></section>${viewingLegend()}<button class="home-sync" id="home-sync"><span class="sync-dot ${nuvioState.error||traktState.error?'pending':''}" aria-hidden="true"></span>${nuvioState.active?'Nuvio conectado':traktState.connected?'Trakt conectado':'Lista salva neste aparelho'}<span aria-hidden="true">→</span></button>`;
  $('#hero-scan').onclick=()=>{setTab('scan');if(native)$('#take-photo').click();};$('#see-all').onclick=()=>{filter='watchlist';setTab('library');};$('#home-discover').onclick=()=>{discoveryMode='recommend';setTab('discover');};$('#home-sync').onclick=()=>setTab('connect');
  if($('#empty-search'))$('#empty-search').onclick=()=>{setTab('library');$('#query').focus();};
  wireCards(pending);renderSeriesSections();renderNuvioSections();renderHomeRecommendations();
@@ -786,7 +793,7 @@ function renderSync(){const target=$('#sync-summary');if(target)renderSyncSummar
 function libraryRows(){const rows=items.filter(i=>(filter==='all'||i.status===filter)&&(libraryType==='all'||i.type===libraryType));if(librarySort==='name')rows.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR'));else if(librarySort==='year')rows.sort((a,b)=>(Number(b.year)||0)-(Number(a.year)||0));return rows;}
 function library() {
   const rows = libraryRows();
-  main.innerHTML = `<div class="library-titlebar"><h1>Minha lista</h1><button class="secondary" id="open-collections">Minhas listas</button></div><form id="search-form" class="search-row"><input id="query" type="search" placeholder="Buscar filme ou série…" aria-label="Nome do filme ou série" minlength="2" maxlength="150" required><button class="primary" type="submit">Buscar</button></form><div class="chips library-status-filters"><button class="chip ${filter === 'watchlist' ? 'selected' : ''}" data-filter="watchlist">Quero assistir</button><button class="chip ${filter === 'watched' ? 'selected' : ''}" data-filter="watched">Já assisti</button><button class="chip ${filter==='progress'?'selected':''}" data-filter="progress">Em andamento</button><button class="chip ${filter === 'all' ? 'selected' : ''}" data-filter="all">Todos</button></div><div id="search-results"></div>${filter==='progress'?'<section id="nuvio-library"></section>':''}<div id="library-saved" ${filter==='progress'?'hidden':''}><details class="library-filter-panel"><summary>Filtros e ordenação</summary><div class="library-controls"><label>Tipo <select id="library-type" aria-label="Tipo no catálogo"><option value="all">Filmes e séries</option><option value="movie">Filmes</option><option value="series">Séries</option></select></label><label>Ordenar <select id="library-sort" aria-label="Ordenar catálogo"><option value="saved">Ordem da lista</option><option value="name">Título A–Z</option><option value="year">Ano de lançamento</option></select></label></div></details><div class="section-heading"><h2>${filter === 'watched' ? 'Já fizeram parte da sua história' : 'Na sua lista'}</h2><div class="actions"><span class="count" id="library-count">${rows.length} ${rows.length===1?'título':'títulos'}</span><button class="link-button" id="refresh-artwork">Atualizar capas</button></div></div><p id="artwork-progress" class="muted"></p>${viewingLegend()}<div id="library-grid">${rows.length ? grid(rows) : empty()}</div><div id="library-sync-notice">${notice()}</div></div>`;
+  main.innerHTML = `<div class="library-titlebar"><h1>Minha lista</h1><button class="secondary" id="open-collections">Minhas listas</button></div><div id="library-load">${libraryLoadNotice()}</div><form id="search-form" class="search-row"><input id="query" type="search" placeholder="Buscar filme ou série…" aria-label="Nome do filme ou série" minlength="2" maxlength="150" required><button class="primary" type="submit">Buscar</button></form><div class="chips library-status-filters"><button class="chip ${filter === 'watchlist' ? 'selected' : ''}" data-filter="watchlist">Quero assistir</button><button class="chip ${filter === 'watched' ? 'selected' : ''}" data-filter="watched">Já assisti</button><button class="chip ${filter==='progress'?'selected':''}" data-filter="progress">Em andamento</button><button class="chip ${filter === 'all' ? 'selected' : ''}" data-filter="all">Todos</button></div><div id="search-results"></div>${filter==='progress'?'<section id="nuvio-library"></section>':''}<div id="library-saved" ${filter==='progress'?'hidden':''}><details class="library-filter-panel"><summary>Filtros e ordenação</summary><div class="library-controls"><label>Tipo <select id="library-type" aria-label="Tipo no catálogo"><option value="all">Filmes e séries</option><option value="movie">Filmes</option><option value="series">Séries</option></select></label><label>Ordenar <select id="library-sort" aria-label="Ordenar catálogo"><option value="saved">Ordem da lista</option><option value="name">Título A–Z</option><option value="year">Ano de lançamento</option></select></label></div></details><div class="section-heading"><h2>${filter === 'watched' ? 'Já fizeram parte da sua história' : 'Na sua lista'}</h2><div class="actions"><span class="count" id="library-count">${rows.length} ${rows.length===1?'título':'títulos'}</span><button class="link-button" id="refresh-artwork">Atualizar capas</button></div></div><p id="artwork-progress" class="muted"></p>${viewingLegend()}<div id="library-grid">${rows.length ? grid(rows) : libraryLoad==='ready'?empty():''}</div><div id="library-sync-notice">${notice()}</div></div>`;
   $('#library-type').value=libraryType;$('#library-sort').value=librarySort;$('#library-type').onchange=e=>{libraryType=e.target.value;patchLibrary();};$('#library-sort').onchange=e=>{librarySort=e.target.value;patchLibrary();};
   if($('#open-collections'))$('#open-collections').onclick=()=>setTab('collections');
   if($('#refresh-artwork')) $('#refresh-artwork').onclick=()=>{
@@ -813,7 +820,7 @@ function patchLibrary(){
   const position=window.scrollY,rows=libraryRows();
   const existing=new Map([...target.querySelectorAll('.poster-card')].map(card=>[card.querySelector('[data-artwork-key]')?.dataset.artworkKey,card]));
   let list=target.querySelector(':scope > .grid');
-  if(!rows.length){target.innerHTML=empty();if($('#empty-search'))$('#empty-search').onclick=()=>$('#query').focus();}
+  if(!rows.length){target.innerHTML=libraryLoad==='ready'?empty():'';if($('#empty-search'))$('#empty-search').onclick=()=>$('#query').focus();}
   else{
     if(!list){target.innerHTML='<div class="grid"></div>';list=target.firstElementChild;}
     let next=list.firstElementChild;
@@ -1075,9 +1082,21 @@ window.CenaVisualResult = result => {
   }
 };
 
+function syncDetailActions(message, pending=false){
+  const confirm=$('#remove-confirmation:not([hidden])');
+  const status=confirm?.querySelector('[role=status]')||$('#detail-action-status');
+  if(status&&message!==undefined)status.textContent=message;
+  for(const control of document.querySelectorAll('#add-title,#mark-status,#remove-title,#confirm-remove,#cancel-remove')){
+    control.disabled=busy;
+  }
+  $('#detail-list-actions')?.setAttribute('aria-busy',String(pending));
+}
+
 async function save(item, status = 'watchlist', capture = null) {
   if (busy) return false;
+  const detail=$('#detail-action-status');
   busy = true;
+  syncDetailActions('Salvando…',true);
   try {
     await ensureConnection();
     const payload={...item,status};delete payload.recommendationReason;delete payload.affinity;delete payload.providerOrder;
@@ -1085,19 +1104,37 @@ async function save(item, status = 'watchlist', capture = null) {
     const result = await api(`/api/libraries/${connection.id}/items`, { method: 'PUT', body: JSON.stringify(payload) });
     items = result.items;
     sendTraktInventory();
-    toast(status === 'watched' ? 'Marcado como assistido.' : apiBase === 'local' ? 'Adicionado à lista neste aparelho.' : 'Adicionado! Sua lista no servidor foi atualizada.');
-    showDetail(item,false,capture); refreshCurrentView();return true;
-  } catch (error) { toast(error.message);return false; }
-  finally { busy = false; }
+    const message=status==='watched'?'Marcado como assistido.':'Adicionado à sua lista.';
+    if(detail?.isConnected&&$('#detail').open&&detailItem?.id===item.id&&detailItem.type===item.type){
+      showDetail(detailItem,true,capture);
+      syncDetailActions(message);
+    }else toast(message);
+    refreshCurrentView();
+    return true;
+  } catch {
+    const message='Não consegui salvar o título. Tente novamente.';
+    if(detail?.isConnected&&$('#detail').open)syncDetailActions(message);
+    else toast(message);
+    return false;
+  } finally { busy=false;syncDetailActions(); }
 }
 async function remove(item) {
   if (busy) return;
+  const detail=$('#detail-action-status');
   busy = true;
+  syncDetailActions('Removendo…',true);
   try {
     const result = await api(`/api/libraries/${connection.id}/items/${item.id}`, { method: 'DELETE' });
-    items = result.items; sendTraktInventory(); $('#detail').close();refreshCurrentView();toast('Título removido da lista.');
-  } catch (error) { toast(error.message); }
-  finally { busy = false; }
+    items = result.items;
+    sendTraktInventory();
+    if(detail?.isConnected&&$('#detail').open)$('#detail').close();
+    refreshCurrentView();
+    toast('Título removido da lista.');
+  } catch {
+    const message='Não consegui remover o título. Tente novamente.';
+    if(detail?.isConnected&&$('#detail').open)syncDetailActions(message);
+    else toast(message);
+  } finally { busy=false;syncDetailActions(); }
 }
 let synopsisSerial=0;
 const synopsisRequests=new Map(), synopsisTranslations=new Map();
@@ -1312,7 +1349,7 @@ function showDetail(item, enriched = false, capture = null) {
   localAI.cancel();similarTicket++;
   detailItem = item;
   if(titleArtwork(item,item.poster))persistArtwork(item,item.poster);
-  const saved = items.find(i => i.id === item.id);
+  const saved = items.find(i => i.id === item.id && i.type === item.type);
 
   const captureReview = capture ? `<section class="capture-review" aria-label="Resultado da captura">
     <h3>Por que este título?</h3><p>${capture.reading ? `Texto usado na busca <strong>${escape(capture.reading)}</strong>. ` : ''}${item.aiAssisted ? 'A análise da imagem sugeriu este título para conferência no catálogo.' : 'Este título apareceu na busca pelas pistas da capa.'} Confira o ano e o cartaz.</p>
@@ -1321,12 +1358,12 @@ function showDetail(item, enriched = false, capture = null) {
   </section>` : '';
   const addLabel=saved?.status==='watchlist'?'✓ Está na minha lista':'+ Quero assistir';
   const syncHint='';
-  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2>${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">▶</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">↗</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ↗</a></div></section>${captureReview}<button class="primary wide" id="add-title">${addLabel}</button>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p>${item.runtime ? `<p><strong>Duração:</strong> ${escape(item.runtime)}</p>` : ''}${item.directors?.length ? `<p><strong>Direção:</strong> ${escape(item.directors.join(', '))}</p>` : ''}${item.cast?.length ? `<p><strong>Elenco:</strong> ${escape(item.cast.slice(0,12).join(', '))}</p>` : ''}${item.detailError ? `<p role="alert">${escape(item.detailError)}</p>` : ''}${saved ? `<div class="status-label">✓ ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? '<p class="muted">✓ Assistido confirmado no histórico Nuvio.</p>' : ''}${saved?.watchedSource === "Trakt" ? '<p class="muted">✓ Assistido confirmado no histórico Trakt.</p>' : ''}<div class="actions"><button class="secondary" id="rate-title">☆ Avaliar</button><button class="secondary" id="share-title">↗ Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? '↺ Rever depois' : '✓ Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover do catálogo</button>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">✧ Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
+  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2>${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">▶</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">↗</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ↗</a></div></section>${captureReview}<div id="detail-list-actions"><button class="primary wide" id="add-title">${addLabel}</button></div><p id="detail-action-status" role="status" aria-live="polite"></p>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p>${item.runtime ? `<p><strong>Duração:</strong> ${escape(item.runtime)}</p>` : ''}${item.directors?.length ? `<p><strong>Direção:</strong> ${escape(item.directors.join(', '))}</p>` : ''}${item.cast?.length ? `<p><strong>Elenco:</strong> ${escape(item.cast.slice(0,12).join(', '))}</p>` : ''}${item.detailError ? `<p role="alert">${escape(item.detailError)}</p>` : ''}${saved ? `<div class="status-label">✓ ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? '<p class="muted">✓ Assistido confirmado no histórico Nuvio.</p>' : ''}${saved?.watchedSource === "Trakt" ? '<p class="muted">✓ Assistido confirmado no histórico Trakt.</p>' : ''}<div class="actions"><button class="secondary" id="rate-title">☆ Avaliar</button><button class="secondary" id="share-title">↗ Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? '↺ Rever depois' : '✓ Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover da lista</button><section class="notice" id="remove-confirmation" hidden><p>Remover este título da sua lista?</p><div class="actions"><button class="secondary" id="cancel-remove">Cancelar</button><button class="danger" id="confirm-remove">Remover título</button></div><p role="status"></p></section>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">✧ Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
   mountDirectSend($('#add-title'),item);
   mountTrailer(item);
   $('#add-title').onclick = () => {
     if(saved?.status !== 'watchlist') return save(item,'watchlist',capture);
-    toast('Este título já está na sua lista.');
+    syncDetailActions('Este título já está na sua lista.');
   };
   if(capture){
     $('#capture-correct').onclick = event => {
@@ -1352,7 +1389,13 @@ function showDetail(item, enriched = false, capture = null) {
     };
   }
   if ($('#mark-status')) $('#mark-status').onclick = () => save(item, saved.status === 'watched' ? 'watchlist' : 'watched', capture);
-  if ($('#remove-title')) $('#remove-title').onclick = () => remove(item);
+  if ($('#remove-title')) {
+    const confirmation=$('#remove-confirmation');
+    $('#remove-title').onclick=()=>{confirmation.hidden=false;$('#cancel-remove').focus();};
+    $('#cancel-remove').onclick=()=>{confirmation.hidden=true;$('#remove-title').focus();};
+    $('#confirm-remove').onclick=()=>remove(item);
+  }
+  syncDetailActions();
   $('#share-title').onclick = () => story(item);
   $('#rate-title').onclick=async()=>{await story(item);$('#story-rating')?.focus();};
 
@@ -1368,7 +1411,7 @@ function showDetail(item, enriched = false, capture = null) {
   mountSynopsis(item,!enriched);
   if (!enriched) getTitleDetails(item).then(details => {
     if ($('#detail').open && detailItem === item) {
-      if($('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||document.activeElement?.closest('#title-collections,#title-feedback,#episode-manager,.detail-summary')) { const status=$('#detail-loading'); if(status) status.textContent=''; mountSynopsis(details); mountTrailer(details); }
+      if(busy||$('#remove-confirmation:not([hidden])')||$('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||document.activeElement?.closest('#title-collections,#title-feedback,#episode-manager,.detail-summary')) { const status=$('#detail-loading'); if(status) status.textContent=''; mountSynopsis(details); mountTrailer(details); }
       else showDetail(details, true, capture);
     }
   }).catch(() => { const status = $('#detail-loading'); if (status && detailItem === item) {status.textContent = 'Não consegui carregar a ficha completa.';mountSynopsis(item);} });
@@ -1386,7 +1429,7 @@ function validBase(value) {
 function connect(remoteSettings=false) {
   if (!remoteSettings&&(native||apiBase==='local')) { localConnection(); return; }
   const connected = Boolean(connection);
-  main.innerHTML = `<div class="eyebrow">SUA LISTA, EM MAIS TELAS</div><h1>Perfil</h1><p class="muted">O CENA publica sua lista como um complemento de catálogo, separado da biblioteca interna do player.</p><div class="panel"><h2>Servidor do CENA</h2><p>Use o mesmo servidor no celular e no player. Para outro aparelho, o endereço precisa ser acessível pela rede.</p><form id="server-form"><label for="server-url">Endereço do servidor</label><input id="server-url" type="url" value="${escape(apiBase)}" placeholder="https://seu-servidor.exemplo" required><div class="actions"><button class="secondary" type="submit">${connected ? 'Atualizar conexão' : 'Conectar servidor'}</button></div></form></div><div class="panel"><h2>CENA · Quero assistir</h2>${connected ? '<p class="connection-status">Lista conectada ao servidor</p>' : '<p>Crie sua lista para gerar o link do complemento.</p>'}${connected ? `<label for="manifest-url">Link do complemento — acesso somente à leitura</label><textarea class="url-field" id="manifest-url" readonly>${escape(connection.manifestUrl)}</textarea><div class="actions"><button class="primary" id="copy-addon">Copiar link</button><button class="secondary" id="refresh-list">Atualizar lista</button></div>` : '<button class="primary" id="create-list">Criar minha lista</button>'}</div>${config && !config.publicConfigured ? '<div class="notice">Servidor em modo local. Configure PUBLIC_BASE_URL com um endereço HTTPS acessível para instalar o complemento em outro aparelho.</div>' : ''}<div class="step"><b>1</b><span>No Stremio, abra Complementos e instale pelo link do manifest acima.</span></div><div class="step"><b>2</b><span>No Nuvio, tente instalar o mesmo manifest na área de complementos. A compatibilidade ainda precisa ser testada no aparelho.</span></div><div class="step"><b>3</b><span>Procure “CENA · Filmes para assistir” ou “CENA · Séries para assistir”. Após uma alteração, atualize o catálogo no player.</span></div><div class="notice">Esta versão sincroniza o conteúdo do catálogo. O que você assistir no player ainda não volta automaticamente para o CENA.</div>${connected ? '<div class="panel"><h2>Guardar acesso à lista</h2><p>O código abaixo permite editar sua lista em outro dispositivo. Guarde em local privado. Não compartilhe com o player.</p><button class="secondary" id="export-connection">Copiar código de recuperação</button></div>' : ''}<div class="panel"><h2>Já tem uma lista?</h2><form id="restore-form"><label for="restore-code">Código de recuperação</label><textarea id="restore-code" class="url-field" placeholder="Cole seu código privado aqui" required></textarea><div class="actions"><button class="secondary" type="submit">Recuperar lista</button></div></form></div><p class="attribution">Metadados e imagens: TMDB. Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB. <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">Sobre o TMDB</a></p>`;
+  main.innerHTML = `<div class="eyebrow">SUA LISTA, EM MAIS TELAS</div><h1>Perfil</h1><p class="muted">O CENA publica sua lista como um complemento de catálogo, separado da biblioteca interna do player.</p><div class="panel"><h2>Servidor do CENA</h2><p>Use o mesmo servidor no celular e no player. Para outro aparelho, o endereço precisa ser acessível pela rede.</p><form id="server-form"><label for="server-url">Endereço do servidor</label><input id="server-url" type="url" value="${escape(apiBase)}" placeholder="https://seu-servidor.exemplo" required><div class="actions"><button class="secondary" type="submit">${connected ? 'Atualizar conexão' : 'Conectar servidor'}</button></div></form></div><div class="panel"><h2>CENA · Quero assistir</h2>${connected ? '<p class="connection-status">Lista conectada ao servidor</p>' : '<p>Crie sua lista para gerar o link do complemento.</p>'}${connected ? `<label for="manifest-url">Link do complemento — acesso somente à leitura</label><textarea class="url-field" id="manifest-url" readonly>${escape(connection.manifestUrl)}</textarea><div class="actions"><button class="primary" id="copy-addon">Copiar link</button><button class="secondary" id="refresh-list">Atualizar lista</button></div>` : '<button class="primary" id="create-list">Criar minha lista</button>'}</div>${config && !config.publicConfigured ? '<div class="notice">Servidor em modo local. Configure PUBLIC_BASE_URL com um endereço HTTPS acessível para instalar o complemento em outro aparelho.</div>' : ''}<div class="step"><b>1</b><span>No Stremio, abra Complementos e instale pelo link do manifest acima.</span></div><div class="step"><b>2</b><span>No Nuvio, tente instalar o mesmo manifest na área de complementos. A compatibilidade ainda precisa ser testada no aparelho.</span></div><div class="step"><b>3</b><span>Procure “CENA · Filmes para assistir” ou “CENA · Séries para assistir”. Após uma alteração, atualize o catálogo no player.</span></div><div class="notice">Esta versão sincroniza o conteúdo do catálogo. O que você assistir no player ainda não volta automaticamente para o CENA.</div>${connected ? '<div class="panel"><h2>Guardar acesso à lista</h2><p>O código abaixo permite editar sua lista em outro dispositivo. Guarde em local privado. Não compartilhe com o player.</p><button class="secondary" id="export-connection">Copiar código de recuperação</button></div>' : ''}<div class="panel"><h2>Já tem uma lista?</h2><form id="restore-form"><label for="restore-code">Código de recuperação</label><textarea id="restore-code" class="url-field" placeholder="Cole seu código privado aqui" required></textarea><div class="actions"><button class="secondary" type="submit">Recuperar lista</button></div></form></div><p class="attribution">Metadados e imagens: TMDB. Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB. <a href="https://www.themoviedb.org" target="${native?'_self':'_blank'}" rel="noopener noreferrer">Sobre o TMDB</a></p>`;
   $('#server-form').onsubmit = async event => {
     event.preventDefault();
     const previous = { apiBase, config, connection };
@@ -1416,6 +1459,7 @@ async function refresh() {
   config = await api('/api/config');
   if(apiBase==='local' && !connection) { connection=await api('/api/libraries',{method:'POST'}); persist(); }
   if (connection) { const result = await api(`/api/libraries/${connection.id}`); connection = { id: result.id, writeToken: result.writeToken, manifestUrl: result.manifestUrl }; items = result.items; persist(); }
+  libraryLoad='ready';
 }
 
 function renderTraktPanel() {
@@ -1448,7 +1492,7 @@ function localConnection() {
     <label><input type="checkbox" data-home-section="recent" ${homeSections.recent!==false?'checked':''}> Últimos vistos</label>
     <label><input type="checkbox" data-home-section="series" ${homeSections.series!==false?'checked':''}> Suas séries</label>
     <label><input type="checkbox" data-home-section="recommendations" ${homeSections.recommendations!==false?'checked':''}> Para você</label>
-    </div></details> ${native&&apiBase!=='local'?'<button class="secondary" id="manage-remote-list">Gerenciar catálogo remoto</button>':''}<div class="panel" id="update-panel"><h2>Atualizações do CENA</h2><p id="update-status">Confira novas versões do aplicativo.</p><div class="actions"><button class="secondary" id="update-check">Verificar atualização</button><button class="primary" id="update-install" hidden>Atualizar</button></div></div><div class="panel" id="streaming-panel"><h2>TMDB · Onde assistir</h2><p id="streaming-status"></p><p>Para mostrar os serviços no Brasil, use uma chave de API v3 gratuita da sua conta TMDB. <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">Criar ou consultar chave no TMDB</a>. Dados de disponibilidade: JustWatch via TMDB.</p><form id="streaming-form"><label for="streaming-key">Chave de API v3 do TMDB</label><input id="streaming-key" type="password" autocomplete="off" minlength="32" maxlength="32" required><button class="secondary" type="submit">Conectar TMDB</button></form></div>
+    </div></details> ${native&&apiBase!=='local'?'<button class="secondary" id="manage-remote-list">Gerenciar catálogo remoto</button>':''}<div class="panel" id="update-panel"><h2>Atualizações do CENA</h2><p id="update-status">Confira novas versões do aplicativo.</p><div class="actions"><button class="secondary" id="update-check">Verificar atualização</button><button class="primary" id="update-install" hidden>Atualizar</button></div></div><div class="panel" id="streaming-panel"><h2>TMDB · Onde assistir</h2><p id="streaming-status"></p><p>Para mostrar os serviços no Brasil, use uma chave de API v3 gratuita da sua conta TMDB. <a href="https://www.themoviedb.org/settings/api" target="${native?'_self':'_blank'}" rel="noopener noreferrer">Criar ou consultar chave no TMDB</a>. Dados de disponibilidade: JustWatch via TMDB.</p><form id="streaming-form"><label for="streaming-key">Chave de API v3 do TMDB</label><input id="streaming-key" type="password" autocomplete="off" minlength="32" maxlength="32" required><button class="secondary" type="submit">Conectar TMDB</button></form></div>
     <div class="panel"><h2>Trakt · somente leitura</h2><p>Trakt → CENA → Nuvio, mediante confirmação da cópia. O CENA não modifica sua conta Trakt. Importe o histórico somente quando desejar.</p></div>
     <div class="panel" id="sync-summary"></div><div class="panel" id="vision-model-panel"></div><div class="panel" id="trakt-panel"></div>
     <section class="panel"><h2>Memória das capturas</h2><p>O CENA guarda o título lido e o filme confirmado neste aparelho.</p><button class="secondary" id="clear-capture-memory" ${captureMemory.size()?'':'disabled'}>Apagar confirmações locais</button><p class="muted" id="capture-memory-status" role="status"></p></section><div class="panel" id="nuvio-panel"></div><section class="panel" id="nuvio-copy"></section><div class="panel" id="stremio-panel"></div><div class="panel" id="local-ai-panel"></div><div class="panel" id="online-ai-panel"></div>
@@ -1516,8 +1560,30 @@ $('#detail .close').onclick = () => $('#detail').close();
 $('#detail').addEventListener('close',()=>{similarTicket++;localAI.cancel();refreshCurrentView();});
 $('#detail').onclick = event => { if (event.target === $('#detail')) { const r = $('#detail').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('#detail').close(); } };
 if (stored?.id && stored?.writeToken) connection = { id: stored.id, writeToken: stored.writeToken, manifestUrl: stored.manifestUrl };
+async function loadInitialLibrary(){
+  libraryLoad='loading';
+  updateLibraryLoadNotice();
+  try{
+    await refresh();
+    libraryReady=true;
+    libraryLoad='ready';
+    if(tab==='home'||tab==='library')refreshCurrentView();
+    updateLibraryLoadNotice();
+    sendTraktInventory();
+    if(deferredHistoryState){const state=deferredHistoryState;deferredHistoryState=null;window.CenaHistoryResult(state);}
+    if(deferredNuvioState){const state=deferredNuvioState;deferredNuvioState=null;window.CenaNuvioResult(state);}
+    if(deferredTraktState){const state=deferredTraktState;deferredTraktState=null;window.CenaTraktResult(state);}
+  }catch{
+    if(!libraryReady)libraryLoad='error';
+    updateLibraryLoadNotice();
+  }
+}
+function updateLibraryLoadNotice(){
+  const area=$('#library-load')||$('#home-library-load');
+  if(area)area.innerHTML=libraryLoadNotice();
+}
 home();
-if (apiBase) refresh().then(() => { libraryReady=true; setTab(tab); sendTraktInventory(); if(deferredHistoryState){const state=deferredHistoryState;deferredHistoryState=null;window.CenaHistoryResult(state);} if(deferredNuvioState){const state=deferredNuvioState;deferredNuvioState=null;window.CenaNuvioResult(state);} if(deferredTraktState) { const state=deferredTraktState; deferredTraktState=null; window.CenaTraktResult(state); } }).catch(error => toast(error.message));
+if(apiBase)loadInitialLibrary();
 else setTab('connect');
 
 if (native) { if (typeof window.CenaAndroid.appVersion === 'function') $('#app-version').textContent = 'v' + window.CenaAndroid.appVersion(); window.CenaAndroid.ready();window.CenaAndroid.streamingStatus?.(); }
