@@ -46,6 +46,20 @@ jobs:
             test "$actual" = "$expected"
             "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/cena-badging"
             grep -q "^package: name='app.cena.mobile.next'" "$RUNNER_TEMP/cena-badging"
+            python3 - "$apk" "$RUNNER_TEMP/cena-badging" <<'PYQA'
+          import json
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          version = json.loads(Path('cena/web/version.json').read_text())
+          badging = Path(sys.argv[2]).read_text()
+          assert f"versionName='{version['name']}'" in badging
+          assert f"versionCode='{version['code']}'" in badging
+          with ZipFile(sys.argv[1]) as apk:
+              assert json.loads(apk.read('assets/version.json')) == version
+              for name in ('manrope', 'playfair-display'):
+                  assert apk.read(f'assets/fonts/{name}.woff2')[:4] == b'wOF2'
+          PYQA
             if grep -q '^application-debuggable' "$RUNNER_TEMP/cena-badging"; then exit 1; fi
           done
       - name: Remove temporary signing and build files
