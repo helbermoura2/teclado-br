@@ -72,7 +72,8 @@ export async function searchPublicTitles(query, fetcher = fetch, {signal} = {}) 
   query = query.trim();
   if (query.length < 2 || query.length > 150) throw Error('Digite entre 2 e 150 caracteres.');
   const key = query.toLocaleLowerCase('pt-BR');
-  if (cacheable && cache.get(key)?.until > Date.now()) return structuredClone(cache.get(key).items);
+  const hit=cacheable?cache.get(key):null;
+  if(hit?.until>Date.now()){cache.delete(key);cache.set(key,hit);return structuredClone(hit.items);}
   const tasks = [
     ...['pt','en'].map(language => getJson(fetcher, endpoint, { action:'wbsearchentities', search:query, language, uselang:'pt', type:'item', limit:'20' })),
     ...['pt','en'].map(language => getJson(fetcher, `https://${language}.wikipedia.org/w/api.php`, { action:'query', generator:'search', gsrsearch:'"' + query.replaceAll('"','') + '"', gsrnamespace:'0', gsrlimit:'20', prop:'pageprops|pageimages|extracts', exintro:'1', explaintext:'1', exchars:'2000', exlimit:'max', piprop:'thumbnail', pithumbsize:'500', pilimit:'20', pilicense:'any' })),
@@ -86,7 +87,7 @@ export async function searchPublicTitles(query, fetcher = fetch, {signal} = {}) 
     const id = page.pageprops?.wikibase_item;
     if (/^Q\d+$/.test(id || '') && (!pages.has(id) || i === 2)) pages.set(id, { ...page, language:i === 2 ? 'pt':'en', rank: Math.max(0, (page.index || 1)-1) });
   }
-  const ids = [...new Set([...pages.keys(), ...[0,1].flatMap(i => (value(i).search || []).map(row => row.id))])].filter(id => /^Q\d+$/.test(id)).slice(0,50);
+  const ids = [...new Set([...pages.keys(), ...[0,1].flatMap(i => (value(i).search || []).map(row => row.id))])].filter(id => /^Q\d+$/.test(id)).slice(0,24);
   const unique = new Map();
   for (const i of [4,5]) for (const meta of value(i).metas || []) { const item = cinemetaItem(meta); if (item) unique.set(item.type+":"+item.id,item); }
   if (ids.length) {
@@ -121,7 +122,7 @@ export async function searchPublicTitles(query, fetcher = fetch, {signal} = {}) 
     }
   } catch { /* A missing poster never hides a title. */ }
   signal?.throwIfAborted();
-  if (cache.size > 100) cache.clear();
+  if(!cache.has(key)&&cache.size>=100)cache.delete(cache.keys().next().value);
   if (cacheable) cache.set(key, {items:structuredClone(items), until:Date.now()+300000});
   return items;
 }
@@ -142,7 +143,7 @@ export async function getTitleDetails(item, fetcher = fetch) {
     portugueseSynopsis: item.localWikiTitle ? page?.extract || '' : '',
     description: page?.extract || meta?.description || item.description || '',
     detailsAvailable: Boolean(meta || page), detailError: replies.every(reply => reply.status === 'rejected') ? 'Não consegui carregar mais informações. Confira a conexão e tente novamente.' : '' };
-  if (fetcher === fetch && result.detailsAvailable) { if(detailCache.size>100) detailCache.clear(); detailCache.set(item.id,structuredClone(result)); }
+  if (fetcher === fetch && result.detailsAvailable) { if(!detailCache.has(item.id)&&detailCache.size>=100) detailCache.delete(detailCache.keys().next().value); detailCache.set(item.id,structuredClone(result)); }
   return result;
 }
 

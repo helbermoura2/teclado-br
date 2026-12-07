@@ -15,7 +15,7 @@ export function createWorker(fetcher=fetch){
  return {async fetch(request,env){
   const origin=request.headers.get('Origin');
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
-  if(origin===ORIGIN){headers['Access-Control-Allow-Origin']=ORIGIN;headers['Access-Control-Allow-Methods']='POST, GET, OPTIONS';headers['Access-Control-Allow-Headers']='Authorization, Content-Type';}
+  if(origin===ORIGIN){headers['Access-Control-Allow-Origin']=ORIGIN;headers['Access-Control-Allow-Methods']='POST, GET, OPTIONS';headers['Access-Control-Allow-Headers']='Authorization, Content-Type';headers['Access-Control-Expose-Headers']='Retry-After';}
   const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers});
   try{
    const path=new URL(request.url).pathname;
@@ -45,9 +45,25 @@ export function createWorker(fetcher=fetch){
     parts=[{text:JSON.stringify({reference:compact(input.seed),request:String(input.query||''),candidates})}];
    }
    const model=String(env.GEMINI_MODEL||'gemini-3.5-flash-lite');if(!/^[A-Za-z0-9._-]{1,100}$/.test(model))throw error('Modelo Gemini inválido no Worker.',503);
+   const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+   const body=JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:.1,maxOutputTokens:vision?3200:1800}});
+   const budget=AbortSignal.timeout(30000);
+   const generate=()=>fetcher(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},signal:budget,body});
    let response;
-   try{response=await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},signal:AbortSignal.timeout(30000),body:JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:.1,maxOutputTokens:vision?3200:1800}})});}catch{throw error('O Gemini demorou ou ficou indisponível. Tente novamente.',502);}
-   if(!response.ok)throw error(response.status===429?'Limite do Gemini atingido. Aguarde e tente novamente.':'Não consegui consultar o Gemini. Confira a chave e o modelo no Worker.',502);
+   try {
+    response=await generate();
+    if([502,503].includes(response.status)&&!budget.aborted){
+     await response.body?.cancel().catch(()=>{});
+     response=await generate();
+    }
+   }catch{throw error('O Gemini demorou ou ficou indisponível. Tente novamente.',502);}
+   if(response.status===429){
+    const hint=response.headers.get('Retry-After')||'';
+    const seconds=/^\d{1,8}$/.test(hint)?Number(hint):Math.ceil((Date.parse(hint)-Date.now())/1000);
+    headers['Retry-After']=String(Number.isFinite(seconds)&&seconds>0?seconds:60);
+    return reply({error:'Limite do Gemini atingido. Aguarde e tente novamente.'},429);
+   }
+   if(!response.ok)throw error('Não consegui consultar o Gemini. Confira a chave e o modelo no Worker.',502);
    let result;
    try{const data=await response.json();const text=(data.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('');if(text.length>20000)throw Error();result=JSON.parse(text);}catch{throw error('Resposta inválida do Gemini.',502);}
    if(vision){

@@ -420,7 +420,7 @@ dialog{width:calc(100% - 20px);max-width:640px;max-height:92dvh;border:1px solid
 
 #detail-action-status:empty, #remove-confirmation [role=status]:empty { display: none; }
 
-#connection-notice { margin: 8px clamp(18px, 4.8vw, 34px); }
+#connection-notice, #update-notice, #remote-pending { margin: 8px clamp(18px, 4.8vw, 34px); }
 #synopsis-cancel { min-height: 44px; font-size: 13px; }
 
 /* Touch, focus and reading states shared across screens. */

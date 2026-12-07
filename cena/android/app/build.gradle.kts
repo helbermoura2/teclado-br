@@ -28,6 +28,19 @@ android {
             keyPassword = "android"
         }
     }
+    buildTypes {
+        getByName("release") {
+            // Keep the certificate installed by the existing signed distribution.
+            if (!System.getenv("CENA_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+            // Exercise shrinking in a separate build before enabling it in production.
+            val shrink = providers.gradleProperty("cenaShrinkRelease").orNull == "true"
+            isMinifyEnabled = shrink
+            isShrinkResources = shrink
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
     sourceSets["main"].assets.srcDir("../../web")
     sourceSets["androidTest"].assets.srcDir("../../tests/fixtures")
     compileOptions {

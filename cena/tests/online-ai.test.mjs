@@ -11,3 +11,19 @@ test('camera sends only the selected JPEG and OCR to the authenticated Worker, n
 test('camera reports an older Worker clearly instead of treating a missing endpoint as a film match',async()=>{
  const api=createOnlineAI(storage(),{fetcher:async()=>({ok:false,status:404,json:async()=>({})})});api.save('https://cena-ia.terrestre.workers.dev','fixture-token');await assert.rejects(api.identifyCover('data:image/jpeg;base64,/9j/2Q=='),/Cloudflare/);
 });
+
+test('native Gemini settings migrate into the vault and observe Retry-After without resending',async()=>{
+ const s=storage(), key='cena.online-ai.v1';
+ s.setItem(key,JSON.stringify({url:'https://cena-ia.example',token:'test-cena-token'}));
+ let sealed='{}', requests=0;
+ const bridge={geminiConfig:()=>sealed,saveGeminiConfig:value=>{sealed=value;return true;}};
+ const api=createOnlineAI(s,{bridge,fetcher:async()=>{requests++;return new Response('{}',{status:429,headers:{'Retry-After':'120'}});}});
+ assert.equal(api.configured(),true);
+ assert.equal(JSON.parse(sealed).token,'test-cena-token');
+ assert.equal(s.getItem(key),'null');
+ await assert.rejects(api.select(fixture),/2 min/);
+ await assert.rejects(api.select(fixture),/2 min/);
+ assert.equal(requests,1);
+ api.remove();
+ assert.equal(api.configured(),false);
+});

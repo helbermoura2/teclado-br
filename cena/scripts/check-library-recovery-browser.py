@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix='cena-recovery-') as directory:
                 url = route.request.url
                 if url.endswith('/config'):
                     state['config_attempts'] += 1
-                    if state['config_attempts'] == 1:
+                    if state['config_attempts'] <= 2:
                         return route.fulfill(status=503, body='Serviço indisponível')
                     return route.fulfill(content_type="application/json", body="{}")
                 if route.request.method == 'PUT':

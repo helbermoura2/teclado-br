@@ -119,3 +119,43 @@ test('cinematic Story module and background are served by the preview server', a
  assert.equal((await app.request('/story-editor.js')).status,200);
  assert.equal((await app.request('/story-mist.png')).status,200);
 });
+
+test('trusted proxies use the nearest untrusted valid address and ignore spoofed headers from direct clients',async()=>{
+ const {requestAddress}=await import('../server/app.mjs');
+ const trusted=new Set(['10.0.0.1','10.0.0.2']);
+ assert.equal(requestAddress('::ffff:10.0.0.1','203.0.113.1, 192.0.2.7, 10.0.0.2',trusted),'192.0.2.7');
+ assert.equal(requestAddress('192.0.2.7','203.0.113.1',trusted),'192.0.2.7');
+ assert.equal(requestAddress('10.0.0.1','invalid',trusted),'10.0.0.1');
+});
+
+test('TMDB returns usable titles when a detail request fails after one retry',async t=>{
+ let retries=0;
+ const app=await fixture(t,{tmdbToken:'fixture',fetcher:async url=>{
+  if(url.includes('/search/multi')) return Response.json({results:[
+   {media_type:'movie',id:1,title:'Exemplo A'},{media_type:'movie',id:2,title:'Exemplo B'}
+  ]});
+  if(url.includes('/movie/1/')){retries++;return new Response(null,{status:503});}
+  return Response.json({imdb_id:'tt1335975'});
+ }});
+ const r=await app.request('/api/search?q=Exemplo');
+ assert.equal(r.status,200);
+ assert.deepEqual(r.body.items.map(item=>item.name),['Exemplo B']);
+ assert.equal(retries,2);
+});
+
+test('a corrupt primary library can load the protected previous snapshot',async t=>{
+ const {writeFile,stat}=await import('node:fs/promises');
+ const dataDir=await mkdtemp(path.join(os.tmpdir(),'cena-recovery-'));
+ t.after(()=>rm(dataDir,{recursive:true,force:true}));
+ let server=await createApp({dataDir,tmdbToken:''});
+ const {body:connection}=await request(server,'/api/libraries',{method:'POST'});
+ const item={id:'tt1335975',type:'movie',name:'47 Ronin'};
+ await request(server,`/api/libraries/${connection.id}/items`,put(connection,item));
+ await request(server,`/api/libraries/${connection.id}/items`,put(connection,{...item,status:'watched'}));
+ const file=path.join(dataDir,'libraries.json');
+ assert.equal((await stat(file+'.bak')).mode&0o777,0o600);
+ await writeFile(file,'{corrupt');
+ server=await createApp({dataDir,tmdbToken:''});
+ const saved=await request(server,`/api/libraries/${connection.id}`,{headers:{Authorization:`Bearer ${connection.writeToken}`}});
+ assert.equal(saved.body.items[0].status,'watchlist');
+});

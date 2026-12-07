@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val updater by lazy { UpdateManager(this) { value -> if(pageReady)web.evaluateJavascript("window.CenaUpdateResult && window.CenaUpdateResult($value)",null) } }
+    private val geminiVault by lazy { TraktVault(applicationContext, "cena.gemini.v1", "Gemini") }
     private val streaming by lazy { StreamingProviders(this) { value -> if(pageReady)web.evaluateJavascript("window.CenaStreamingResult && window.CenaStreamingResult($value)",null) } }
     private val installedVersion by lazy { packageManager.getPackageInfo(packageName, 0).versionName ?: "dev" }
     private val assetPrefix get() = "/cena-${installedVersion}/"
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
     }
     @Volatile private var traktVisible = false
     @Volatile private var traktWaitingAuth = false
+    private var lastTraktLoop = -60_000L
     private val seriesExecutor=Executors.newSingleThreadScheduledExecutor()
     private val series:SeriesRepository by lazy {SeriesRepository(applicationContext,changed={emitSeries()})}
     private var seriesFingerprint=""
@@ -134,7 +136,7 @@ class MainActivity : ComponentActivity() {
     private var historyLoop=false
     private fun emitHistory(){val value=history.status();runOnUiThread{if(!isDestroyed&&pageReady)web.evaluateJavascript("window.CenaHistoryResult && window.CenaHistoryResult($value)",null)}}
     private fun historyTask(task:()->Unit={}){try{historyExecutor.execute{try{task();emitHistory()}catch(_:Exception){runOnUiThread{if(!isDestroyed)sendError("Não consegui ler o histórico local. Tente novamente.")}}}}catch(_:java.util.concurrent.RejectedExecutionException){}}
-    private fun startHistoryLoop(){if(isDestroyed||isFinishing||historyExecutor.isShutdown||historyLoop)return;historyLoop=true;historyExecutor.scheduleWithFixedDelay({if(traktVisible&&pageReady&&!isDestroyed)try{emitHistory()}catch(_:Exception){}},5,10,java.util.concurrent.TimeUnit.SECONDS)}
+    private fun startHistoryLoop(){if(isDestroyed||isFinishing||historyExecutor.isShutdown||historyLoop)return;historyLoop=true;historyExecutor.scheduleWithFixedDelay({if(traktVisible&&pageReady&&!isDestroyed)try{emitHistory()}catch(_:Exception){}},5,30,java.util.concurrent.TimeUnit.SECONDS)}
     private var pendingHistoryExport:ByteArray?=null
     private val saveHistoryFile=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->val value=pendingHistoryExport;pendingHistoryExport=null;if(uri!=null&&value!=null)historyTask{contentResolver.openOutputStream(uri)?.use{it.write(value)}?:error("Arquivo indisponível");runOnUiThread{if(!isDestroyed)sendError("Histórico exportado em JSON.")}}}
     private val nuvioExecutor=Executors.newSingleThreadScheduledExecutor()
@@ -145,7 +147,7 @@ class MainActivity : ComponentActivity() {
     private var lastNuvioOpening=0L
     private fun emitNuvio(){val state=nuvio.status();runOnUiThread{if(!isDestroyed&&pageReady)web.evaluateJavascript("window.CenaNuvioResult && window.CenaNuvioResult($state)",null)}}
     private fun nuvioTask(action:()->Unit={}){try{nuvioExecutor.execute{try{action()}catch(_:Exception){runOnUiThread{if(!isDestroyed)sendError("Não consegui consultar o Nuvio. Confira a conexão e tente novamente.")}};emitNuvio()}}catch(_:java.util.concurrent.RejectedExecutionException){}}
-    private fun startNuvioLoop(){if(isDestroyed||isFinishing||nuvioExecutor.isShutdown||nuvioLoop)return;nuvioLoop=true;nuvioExecutor.scheduleWithFixedDelay({if(nuvioVisible&&!isDestroyed){try{if(nuvio.pairing()){nuvio.poll();emitNuvio()}else if(nuvio.enabled()&&System.currentTimeMillis()-lastNuvioLoopSync>=300000){nuvio.sync();lastNuvioLoopSync=System.currentTimeMillis();emitNuvio()}}catch(_:Exception){}}},3,5,java.util.concurrent.TimeUnit.SECONDS)}
+    private fun startNuvioLoop(){if(isDestroyed||isFinishing||nuvioExecutor.isShutdown||nuvioLoop)return;nuvioLoop=true;nuvioExecutor.scheduleWithFixedDelay({if(nuvioVisible&&!isDestroyed){try{if(nuvio.pairing()){nuvio.poll();emitNuvio()}else if(nuvio.enabled()&&System.currentTimeMillis()-lastNuvioLoopSync>=300000){nuvio.sync();lastNuvioLoopSync=System.currentTimeMillis();emitNuvio()}}catch(_:Exception){}}},3,15,java.util.concurrent.TimeUnit.SECONDS)}
     private val localModelExecutor=Executors.newSingleThreadExecutor()
     private val localModel by lazy {LocalModelStore(applicationContext)}
     private val localAiClient:LocalAiClient by lazy {LocalAiClient(this){value->if(!isDestroyed&&pageReady)web.evaluateJavascript("window.CenaLocalAiResult && window.CenaLocalAiResult($value)",null)}}
@@ -293,13 +295,17 @@ class MainActivity : ComponentActivity() {
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+            cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportMultipleWindows(false)
         }
-        web.clearCache(true)
+        val webPrefs = getSharedPreferences("cena.web-cache", MODE_PRIVATE)
+        if (webPrefs.getString("version", null) != installedVersion) {
+            web.clearCache(true)
+            webPrefs.edit().putString("version", installedVersion).apply()
+        }
         // Bridge only exists on bundled assets. Remote documents cannot load in this WebView.
         web.addJavascriptInterface(Bridge(), "CenaAndroid")
         web.webViewClient = object : WebViewClient() {
@@ -328,13 +334,23 @@ class MainActivity : ComponentActivity() {
         })
         openStartPage()
         receiveImage(intent)
-        seriesExecutor.scheduleWithFixedDelay({try{if(traktVisible)emitSeries()}catch(_:Exception){}},5,5,java.util.concurrent.TimeUnit.SECONDS)
+        seriesExecutor.scheduleWithFixedDelay({try{if(traktVisible)emitSeries()}catch(_:Exception){}},5,30,java.util.concurrent.TimeUnit.SECONDS)
         stremioExecutor.scheduleWithFixedDelay({
-            try {if(stremioWaitingAuth){stremio.pollLink();emitStremio()}}catch(_:Exception){}
-        },5,5,java.util.concurrent.TimeUnit.SECONDS)
+            try {if(nuvioVisible&&stremioWaitingAuth){stremio.pollLink();emitStremio()}}catch(_:Exception){}
+        },5,15,java.util.concurrent.TimeUnit.SECONDS)
         traktExecutor.scheduleWithFixedDelay({
-            try { if(traktVisible || traktWaitingAuth) { trakt.pollAuth(); if(trakt.status().optBoolean("connected")) trakt.sync(); emitTrakt() } } catch(_:Exception) {}
-        },5,5,java.util.concurrent.TimeUnit.SECONDS)
+            try {
+                if(traktVisible){
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    if(traktWaitingAuth || now-lastTraktLoop>=60_000L){
+                        lastTraktLoop=now
+                        trakt.pollAuth()
+                        if(trakt.status().optBoolean("connected")) trakt.sync()
+                        emitTrakt()
+                    }
+                }
+            } catch(_:Exception) {}
+        },5,15,java.util.concurrent.TimeUnit.SECONDS)
     }
     override fun onResume() {
         super.onResume()
@@ -350,7 +366,9 @@ class MainActivity : ComponentActivity() {
         if(::web.isInitialized) traktTask { trakt.pollAuth(); if(trakt.status().optBoolean("connected")) TraktWorker.schedule(applicationContext); trakt.sync(refresh=refreshTrakt);seriesTask(forceSeries) }
     }
 
-    override fun onPause() { nuvioVisible=false;traktVisible=false;localAiClient.cancel();super.onPause() }
+    override fun onPause() {
+        if(pageReady)web.evaluateJavascript("window.CenaSaveSession && window.CenaSaveSession()", null)
+        nuvioVisible=false;traktVisible=false;localAiClient.cancel();super.onPause() }
 
     private fun translateSynopsis(requestId: String, text: String) {
         fun reply(status: String, synopsis: String = "") {
@@ -397,6 +415,19 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun checkUpdates(){updater.check()}
+        @Synchronized @JavascriptInterface fun geminiConfig(): String = geminiVault.read().toString()
+        @Synchronized @JavascriptInterface fun saveGeminiConfig(value: String): Boolean = try {
+            if(value=="null")geminiVault.clear() else {
+                require(value.length<=4096)
+                val config=JSONObject(value)
+                val uri=Uri.parse(config.getString("url"))
+                require(uri.scheme=="https"&&uri.host!=null&&uri.userInfo==null&&uri.query==null&&uri.fragment==null&&uri.path.orEmpty().isEmpty())
+                val token=config.getString("token")
+                require(token.isNotBlank()&&token.length<=512&&token.none{it=='\r'||it=='\n'})
+                geminiVault.write(JSONObject().put("url",uri.toString()).put("token",token))
+            }
+            true
+        } catch(_:Exception){ false }
         @JavascriptInterface fun installUpdate(){updater.install()}
         @JavascriptInterface fun streamingStatus(){streaming.status()}
         @JavascriptInterface fun configureStreaming(key:String){streaming.configure(key)}

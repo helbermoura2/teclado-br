@@ -3,6 +3,7 @@ import {prepareCoverReading} from './cover-reading.js';
 import {createTitleAliasResolver} from './title-aliases.js';
 import {recentWatches,viewingDayKey,viewingDays} from './recent-watches.js';
 import {createOnlineAI} from './online-ai.js';
+import {createRemoteLibrary} from './remote-library.js';
 import {availabilityRows} from './availability.js';
 import {profileCollection,yearlyHistory,personalRatings,watchedGenres,watchedTitles,castRanking,combinedViewing} from './profile-stats.js';
 import {NuvioSeriesEngine} from './nuvio-series.js';
@@ -36,7 +37,7 @@ import { rankWithVision } from './visual-ranking.js';
 const $ = selector => document.querySelector(selector);
 const native = Boolean(window.CenaAndroid);
 const storage=createAppStorage(localStorage,window.CenaAndroid);
-const onlineAI=createOnlineAI(storage);
+const onlineAI=createOnlineAI(storage,{bridge:window.CenaAndroid});
 const captureMemory=createCaptureMemory(storage);
 let captureEvidence='';
 const titleAliases=createTitleAliasResolver(window.CenaAndroid);
@@ -76,6 +77,8 @@ window.CenaVisionModelState=value=>{visualModelState=value;renderVisionModel();}
 function renderVisionModel(){mountVisionModel($('#vision-model-panel'),{state:visualModelState,bridge:window.CenaAndroid});}
 let activeCollection='',collectionResults=[];
 let libraryType='all',librarySort='saved';
+const remoteScope=()=>apiBase&&apiBase!=='local'&&connection?{base:apiBase,id:connection.id}:null;
+const remoteLibrary=createRemoteLibrary(storage,api,remoteScope,remoteChanged);
 let items = [], tab = 'home', filter = 'watchlist', searchResults = [], config = null;
 let nuvioSeriesRows=[],nuvioSeriesTicket=0,seriesResults=[];
 let seriesState={items:[],reading:false,pending:0,lastCheck:0};
@@ -127,7 +130,21 @@ let historyDedicated=false,profileStatsTab='overview',historyPeriod='all',period
 let discoveryScroll=0,discoveryRailOffsets=[];
 let recentHistoryRequest='',recentHistoryRows=[],recentHistoryResults=[];
 let updateState={status:'idle',message:'Confira novas versões do aplicativo.'};
-window.CenaUpdateResult=value=>{updateState=value;renderUpdatePanel();};
+window.CenaUpdateResult=value=>{updateState=value;renderUpdatePanel();paintUpdateNotice();};
+function paintUpdateNotice(){
+ const notice=$('#update-notice');
+ notice.hidden=updateState.status!=='available';
+ notice.querySelector('span').textContent=updateState.status==='available'?`CENA ${updateState.version} disponível.`:'';
+}
+function checkUpdateOnOpen(){
+ if(typeof window.CenaAndroid?.checkUpdates!=='function'||!navigator.onLine)return;
+ const key='cena.update.checked.v1';
+ try{
+  if(Date.now()-Number(storage.getItem(key)||0)<86400000)return;
+  storage.setItem(key,String(Date.now()));
+ }catch{}
+ window.CenaAndroid.checkUpdates();
+}
 function renderUpdatePanel(){const status=$('#update-status'),install=$('#update-install'),check=$('#update-check');if(!status||!install||!check)return;status.textContent=updateState.message+(updateState.version&&updateState.status==='available'?' Versão '+updateState.version+'.':'');install.hidden=!['available','permission','error'].includes(updateState.status);install.disabled=['checking','downloading','installing'].includes(updateState.status);check.disabled=['checking','downloading','installing'].includes(updateState.status);}
 let traktState = { connected:false, configured:false, pending:[] };
 let traktWasConnected = false;
@@ -136,7 +153,7 @@ let libraryLoad='loading';
 function libraryLoadNotice(){
   if(libraryLoad==='ready')return '';
   if(libraryLoad==='loading')return '<p class="notice" role="status">Carregando sua lista…</p>';
-  return '<div class="notice"><p role="alert">Não consegui carregar sua lista. Tente novamente.</p><button class="secondary" data-retry-library>Tentar novamente</button></div>';
+  return '<div class="notice"><p role="alert">'+(items.length?'Não consegui atualizar. Mostrando a última lista salva.':'Não consegui carregar sua lista. Tente novamente.')+'</p><button class="secondary" data-retry-library>Tentar novamente</button></div>';
 }
 let cameraSequence=0,cameraAttempt=-1;
 let cameraLines=[];
@@ -144,12 +161,47 @@ const cameraAuto=()=>{try{return JSON.parse(storage.getItem('cena.camera.online.
 let cameraReading=null,cameraRegions=[];
 let scanPhoto = '', detectedLines = [], detailItem = null, searchGeneration = 0, busy = false;
 const main = $('#main');
+$('#update-notice button').onclick=()=>{setTab('connect');$('#update-panel')?.scrollIntoView({block:'center'});};
+function remoteChanged(fresh){
+  if(fresh){
+    items=fresh;
+    if(!busy){
+      refreshCurrentView();
+      if($('#detail').open&&detailItem){
+        const saved=fresh.find(item=>item.id===detailItem.id&&item.type===detailItem.type);
+        const add=$('#add-title');
+        if(add)add.textContent=saved?.status==='watchlist'?'✓ Está na minha lista':'+ Quero assistir';
+        syncDetailActions('Lista sincronizada.');
+      }
+    }
+  }
+  const pending=$('#remote-pending');
+  const scope=remoteScope();
+  const count=scope?remoteLibrary.read(scope).pending.length:0;
+  pending.hidden=!count;
+  pending.querySelector('span').textContent=count?`${count} ${count===1?'alteração aguardando':'alterações aguardando'} sincronização.`:'';
+}
+$('#remote-pending button').onclick=async()=>{
+ const button=$('#remote-pending button');
+ button.disabled=true;
+ try{const error=await remoteLibrary.flush();if(error)toast('Não consegui sincronizar a lista. Confira a conexão ou o acesso ao servidor.');}
+ finally{button.disabled=false;}
+};
 function paintConnection(){
   const banner=$('#connection-notice');
   banner.hidden=navigator.onLine;
   banner.textContent=navigator.onLine?'':'Sem internet. Você ainda pode consultar os dados que já estão carregados.';
 }
-window.addEventListener('online',paintConnection);
+let remoteRetryTimer;
+async function flushRemote(){
+  clearTimeout(remoteRetryTimer);
+  if(!navigator.onLine||document.hidden)return;
+  const error=await remoteLibrary.flush();
+  if(error&&(!error.status||error.status>=500||error.status===429))
+    remoteRetryTimer=setTimeout(flushRemote,60000);
+  else if(error)toast('Confira as alterações pendentes na lista.');
+}
+window.addEventListener('online',()=>{paintConnection();flushRemote();checkUpdateOnOpen();});
 window.addEventListener('offline',paintConnection);
 paintConnection();
 main.addEventListener('click',event=>{if(event.target.closest('[data-retry-library]'))loadInitialLibrary();});
@@ -681,13 +733,19 @@ async function api(route, options = {}) {
   const fetchOptions={...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(connection?{Authorization:`Bearer ${connection.writeToken}`}:{}),...options.headers}};
   const fetcher=options.signal?abortableFetch(options.signal):fetch;
   let response;
-  try { response=await fetcher(`${apiBase}${route}`,{...fetchOptions,signal:AbortSignal.timeout(12000)}); }
-  catch(error){
-    if(options.signal?.aborted)throw error;
-    throw Error(!navigator.onLine?'Sem conexão com a internet.':error.name==='TimeoutError'?'A consulta demorou demais. Tente novamente.':'Não consegui conectar ao servidor.');
+  const safeRead=(!options.method||options.method==='GET')&&!options.signal;
+  for(let attempt=0;attempt<(safeRead?2:1);attempt++){
+    try { response=await fetcher(`${apiBase}${route}`,{...fetchOptions,signal:AbortSignal.timeout(safeRead?6500:12000)}); }
+    catch(error){
+      if(options.signal?.aborted)throw error;
+      if(safeRead&&attempt===0&&navigator.onLine)continue;
+      throw Error(!navigator.onLine?'Sem conexão com a internet.':error.name==='TimeoutError'?'A consulta demorou demais. Tente novamente.':'Não consegui conectar ao servidor.');
+    }
+    if(!safeRead||attempt===1||![502,503,504].includes(response.status))break;
+    await response.body?.cancel().catch(()=>{});
   }
   if(!response.ok){
-    throw Error(response.status===429?'Muitas consultas. Aguarde um pouco e tente novamente.':response.status===401||response.status===403?'Confira o acesso ao servidor em Conexões.':'O servidor não conseguiu concluir a solicitação.');
+    throw Object.assign(Error(response.status===429?'Muitas consultas. Aguarde um pouco e tente novamente.':response.status===401||response.status===403?'Confira o acesso ao servidor em Conexões.':'O servidor não conseguiu concluir a solicitação.'),{status:response.status});
   }
   if(!response.headers.get('Content-Type')?.includes('json'))throw Error('O servidor enviou uma resposta inválida.');
   let value;
@@ -808,6 +866,7 @@ function setTab(next, fromBack=false) {
   window.scrollTo(0,tabScroll.get(tab)||0);
   const heading=main.querySelector('h1');
   if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  window.CenaSaveSession?.();
   if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches){
     main.getAnimations().forEach(animation=>animation.cancel());
     main.animate([{opacity:.72},{opacity:1}],{duration:210,easing:'ease-out'});
@@ -1088,6 +1147,7 @@ function bindSearch(form,input){
     const value=input.value.trim();
     if(tab==='scan'&&scanMatches)scanMatches.query=input.value;
     if(value.length<3||value.length>150)$('#search-results').replaceChildren();
+    window.CenaSaveSession?.();
     if(!event.isComposing&&value.length>=3&&value.length<=150)
       searchTimer=setTimeout(()=>{if(input.isConnected)runSearch(value);},450);
   });
@@ -1221,7 +1281,15 @@ async function save(item, status = 'watchlist', capture = null) {
     await ensureConnection();
     const payload={...item,status};delete payload.recommendationReason;delete payload.affinity;delete payload.providerOrder;
     if(status==='watchlist') { delete payload.watchedSource; delete payload.watchedAt; }
-    const result = await api(`/api/libraries/${connection.id}/items`, { method: 'PUT', body: JSON.stringify(payload) });
+    const scope=remoteScope();
+    const body=JSON.stringify(scope?Object.fromEntries(['id','type','name','year','description','poster','genre','status'].map(key=>[key,payload[key]])):payload);
+    const result=scope?await remoteLibrary.mutate(scope,{method:'PUT',itemId:item.id,body}):await api(`/api/libraries/${connection.id}/items`,{method:'PUT',body});
+    if(result.error&&(!result.queued||[400,404,409,413,422].includes(result.error.status)))throw result.error;
+    if(result.queued){
+      syncDetailActions('Alteração guardada. A lista será atualizada quando a sincronização terminar.');
+      if(navigator.onLine)remoteRetryTimer=setTimeout(flushRemote,60000);
+      return 'queued';
+    }
     items = result.items;
     sendTraktInventory();
     const message=status==='watched'?'Marcado como assistido.':'Adicionado à sua lista.';
@@ -1244,7 +1312,14 @@ async function remove(item) {
   busy = true;
   syncDetailActions('Removendo…',true);
   try {
-    const result = await api(`/api/libraries/${connection.id}/items/${item.id}`, { method: 'DELETE' });
+    const scope=remoteScope();
+    const result=scope?await remoteLibrary.mutate(scope,{method:'DELETE',itemId:item.id}):await api(`/api/libraries/${connection.id}/items/${item.id}`,{method:'DELETE'});
+    if(result.error&&(!result.queued||[400,404,409,413,422].includes(result.error.status)))throw result.error;
+    if(result.queued){
+      syncDetailActions('Remoção guardada. A lista será atualizada quando a sincronização terminar.');
+      if(navigator.onLine)remoteRetryTimer=setTimeout(flushRemote,60000);
+      return;
+    }
     items = result.items;
     sendTraktInventory();
     if(detail?.isConnected&&$('#detail').open)$('#detail').close();
@@ -1547,7 +1622,7 @@ function showDetail(item, enriched = false, capture = null) {
   renderSeriesSections();renderTitleHistory(item);if(item.type==='series')mountEpisodeManager(item);
   if(typeof window.CenaAndroid?.historyState==='function')window.CenaAndroid.historyState();
   wireImages();
-  if (!$('#detail').open) { $('#detail').showModal(); $('#detail').scrollTop = 0; }
+  if (!$('#detail').open) { $('#detail').showModal(); $('#detail').scrollTop = 0; window.CenaSaveSession?.(); }
   mountSynopsis(item,!enriched);
   restoreFocus();
   if (!enriched) getTitleDetails(item).then(details => {
@@ -1601,6 +1676,12 @@ async function refresh() {
   for(const preview of main.querySelectorAll('[data-search-preview]'))preview.hidden=config.searchMode!=='sample';
   if(apiBase==='local' && !connection) { connection=await api('/api/libraries',{method:'POST'}); persist(); }
   if (connection) { const result = await api(`/api/libraries/${connection.id}`); connection = { id: result.id, writeToken: result.writeToken, manifestUrl: result.manifestUrl }; items = result.items; persist(); }
+  const scope=remoteScope();
+  if(scope){
+    try{remoteLibrary.remember(scope,items);}catch{}
+    flushRemote();
+  }
+  remoteChanged();
   libraryLoad='ready';
 }
 
@@ -1700,7 +1781,7 @@ if(document.readyState==='complete')requestAnimationFrame(animateBrand);
 else window.addEventListener('load',()=>requestAnimationFrame(animateBrand),{once:true});
 $('#detail .close').onclick = () => $('#detail').close();
 $('#detail').addEventListener('close',()=>{
-  synopsisView++;similarTicket++;localAI.cancel();refreshCurrentView();
+  synopsisView++;similarTicket++;localAI.cancel();refreshCurrentView();window.CenaSaveSession?.();
   const prior=detailOpener;detailOpener=null;
   if(prior?.isConnected){prior.focus({preventScroll:true});return;}
   if(prior?.dataset.id&&prior.dataset.type){
@@ -1709,6 +1790,39 @@ $('#detail').addEventListener('close',()=>{
 });
 $('#detail').onclick = event => { if (event.target === $('#detail')) { const r = $('#detail').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('#detail').close(); } };
 if (stored?.id && stored?.writeToken) connection = { id: stored.id, writeToken: stored.writeToken, manifestUrl: stored.manifestUrl };
+if(remoteScope())items=remoteLibrary.read(remoteScope()).items||[];
+remoteChanged();
+const sessionKey='cena.screen-session.v1';
+let recovering=Boolean(native);
+window.CenaSaveSession=()=>{
+  if(!native||recovering)return;
+  const detail=$('#detail').open&&detailItem;
+  const state={
+    at:Date.now(),tab,
+    query:($('#query')||$('#scan-query'))?.value.slice(0,150)||'',
+    detail:detail?{id:detail.id,type:detail.type,name:String(detail.name).slice(0,200),year:String(detail.year||'').slice(0,4)}:null
+  };
+  try{storage.setItem(sessionKey,JSON.stringify(state));}catch{}
+};
+window.addEventListener('pagehide',window.CenaSaveSession);
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)window.CenaSaveSession();
+ else {flushRemote();checkUpdateOnOpen();}
+});
+function restoreSession(){
+ if(!recovering)return;
+ recovering=false;
+ if(tab!=='home')return;
+ let state;
+ try{state=JSON.parse(storage.getItem(sessionKey)||'null');}catch{}
+ if(!state||Date.now()-state.at>86400000||!['home','library','scan','connect','discover','profile'].includes(state.tab))return;
+ setTab(state.tab);
+ const input=$('#query')||$('#scan-query');
+ if(input&&typeof state.query==='string')input.value=state.query.slice(0,150);
+ if(/^tt\d{5,12}$/.test(state.detail?.id)&&['movie','series'].includes(state.detail?.type))
+   showDetail(items.find(item=>item.id===state.detail.id&&item.type===state.detail.type)||state.detail);
+ window.CenaSaveSession();
+}
 async function loadInitialLibrary(){
   libraryLoad='loading';
   updateLibraryLoadNotice();
@@ -1716,6 +1830,7 @@ async function loadInitialLibrary(){
     await refresh();
     libraryReady=true;
     libraryLoad='ready';
+    restoreSession();
     if(tab==='home'||tab==='library')refreshCurrentView();
     updateLibraryLoadNotice();
     sendTraktInventory();
@@ -1724,6 +1839,7 @@ async function loadInitialLibrary(){
     if(deferredTraktState){const state=deferredTraktState;deferredTraktState=null;window.CenaTraktResult(state);}
   }catch{
     if(!libraryReady)libraryLoad='error';
+    restoreSession();
     updateLibraryLoadNotice();
   }
 }
@@ -1735,7 +1851,7 @@ home();
 if(apiBase)loadInitialLibrary();
 else setTab('connect');
 
-if (native) { if (typeof window.CenaAndroid.appVersion === 'function') $('#app-version').textContent = 'v' + window.CenaAndroid.appVersion(); window.CenaAndroid.ready();window.CenaAndroid.streamingStatus?.(); }
+if (native) { if (typeof window.CenaAndroid.appVersion === 'function') $('#app-version').textContent = 'v' + window.CenaAndroid.appVersion(); window.CenaAndroid.ready();window.CenaAndroid.streamingStatus?.();checkUpdateOnOpen(); }
 
 window.addEventListener('online',()=>{artworkResolver.retry();for(const element of document.querySelectorAll('.poster-art[data-artwork-key]')){if(!element.querySelector(':scope > img')){const rect=element.getBoundingClientRect();if(rect.bottom>=0 && rect.top<=innerHeight+200)hydrateArtwork(element);}}});
 
