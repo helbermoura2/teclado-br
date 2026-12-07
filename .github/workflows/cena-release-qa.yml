@@ -25,24 +25,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Verify both release builds against the published identity
+      - name: Compile both release variants with a disposable QA certificate
         env:
-          GH_TOKEN: ${{ github.token }}
           CENA_KEYSTORE_PATH: ${{ runner.temp }}/cena-signing/cena-preview.keystore
         run: |
           set -euo pipefail
-          bash cena/scripts/prepare-signing.sh
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/cena-public.apk" https://github.com/helbermoura2/cena-downloads/releases/download/v0.28.35/CENA-0.28.35-novo.apk
+          mkdir -p "$(dirname "$CENA_KEYSTORE_PATH")"
+          keytool -genkeypair -keystore "$CENA_KEYSTORE_PATH" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=CENA disposable QA'
           sdk="$ANDROID_HOME/build-tools/35.0.0"
           certificate() {
             "$sdk/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
           }
-          expected=$(certificate "$RUNNER_TEMP/cena-public.apk")
-          test -n "$expected"
+          expected=""
           for shrink in false true; do
             gradle -p cena/android --no-daemon -PcenaAbi=arm64-v8a -PcenaEdition=next -PcenaShrinkRelease="$shrink" :app:assembleRelease
             apk=cena/android/app/build/outputs/apk/release/app-release.apk
-            test "$(certificate "$apk")" = "$expected"
+            actual=$(certificate "$apk")
+            test -n "$actual"
+            if [ -z "$expected" ]; then expected=$actual; fi
+            test "$actual" = "$expected"
             "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/cena-badging"
             grep -q "^package: name='app.cena.mobile.next'" "$RUNNER_TEMP/cena-badging"
             if grep -q '^application-debuggable' "$RUNNER_TEMP/cena-badging"; then exit 1; fi

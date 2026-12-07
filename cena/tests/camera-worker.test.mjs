@@ -24,3 +24,19 @@ test('semantic Worker preserves role-separated transcription and OCR coordinates
  const worker=createWorker(async(url,options)=>{body=JSON.parse(options.body);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({reading,titles:[{title:'1917',year:'2019',type:'movie'}],visibleText:['1917'],uncertain:false})}]}}]});});
  const response=await worker.fetch(request('/api/ai/identify-cover',{...vision,regions:[{text:'1917',x:50,y:200,width:500,height:300}]}),env);const value=await response.json();assert.deepEqual(value.reading,reading);assert.ok(body.systemInstruction.parts[0].text.includes('PRIMEIRO'));assert.ok(body.contents[0].parts[0].text.includes('"height":300'));assert.ok(!JSON.stringify(value).includes(env.GEMINI_API_KEY));
 });
+
+test('Gemini 429 passes Retry-After to the Android WebView without a model retry', async()=>{
+ let calls=0;
+ const worker=createWorker(async()=>{calls++;return new Response(null,{status:429,headers:{'Retry-After':'91'}});});
+ const response=await worker.fetch(new Request('https://cena.example/api/ai/similar',{
+   method:'POST',headers:{Origin:'https://appassets.androidplatform.net',Authorization:'Bearer fixture-token','Content-Type':'application/json'},
+   body:JSON.stringify({
+     seed:{id:'tt0118571',type:'movie',name:'Air Force One'},
+     candidates:[{id:'tt2334879',type:'movie',name:'White House Down'}]
+   })
+ }),{CENA_AI_ACCESS_TOKEN:'fixture-token',GEMINI_API_KEY:'test-key'});
+ assert.equal(response.status,429);
+ assert.equal(response.headers.get('Retry-After'),'91');
+ assert.equal(response.headers.get('Access-Control-Expose-Headers'),'Retry-After');
+ assert.equal(calls,1);
+});

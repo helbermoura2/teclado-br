@@ -159,3 +159,15 @@ test('a corrupt primary library can load the protected previous snapshot',async 
  const saved=await request(server,`/api/libraries/${connection.id}`,{headers:{Authorization:`Bearer ${connection.writeToken}`}});
  assert.equal(saved.body.items[0].status,'watchlist');
 });
+
+test('web assets negotiate gzip and revalidate without changing API cache policy',async t=>{
+ const app=await fixture(t);
+ const fresh=await app.request('/app.js',{headers:{'Accept-Encoding':'gzip'}});
+ assert.equal(fresh.status,200);
+ assert.equal(fresh.headers.get('content-encoding'),'gzip');
+ assert.equal(fresh.headers.get('cache-control'),'no-cache');
+ assert.equal(fresh.headers.get('vary'),'Accept-Encoding');
+ assert.equal((await app.request('/app.js',{headers:{'Accept-Encoding':'gzip','If-None-Match':fresh.headers.get('etag')}})).status,304);
+ assert.equal((await app.request('/app.js',{headers:{'Accept-Encoding':'gzip;q=0'}})).headers.get('content-encoding'),null);
+ assert.equal((await app.request('/api/config')).headers.get('cache-control'),'no-store');
+});
