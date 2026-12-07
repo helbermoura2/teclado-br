@@ -57,7 +57,7 @@ export function createRemoteLibrary(storage, api, current, changed) {
     const last = state.pending.at(-1);
     if (!(last?.method===method && last?.itemId===itemId && last?.body===body)) {
       if (state.pending.length>=100) throw Error('A fila da lista está cheia. Sincronize as alterações pendentes.');
-      state.pending.push({method,itemId,body,ticket:crypto.randomUUID()});
+      state.pending.push({method,itemId,body,ticket:crypto.getRandomValues(new Uint32Array(4)).join('-')});
       write(scope,state);
     }
     const error = await flush(scope);
