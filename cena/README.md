@@ -82,6 +82,10 @@ npm start
 
 Finalize o TLS em um proxy/host apropriado que encaminhe para a porta 3000. Não confie no endereço `localhost` para outro aparelho. `PUBLIC_BASE_URL` é a origem externa, sem caminho, usuário ou senha.
 
+Se precisar limitar requisições por cliente atrás de um proxy reverso, configure `TRUSTED_PROXY_IPS` com os IPs dos proxies conhecidos, separados por vírgula. Configure esses proxies para anexarem o endereço do cliente ao `X-Forwarded-For`. Sem configuração, o CENA usa o IP da conexão direta.
+
+O servidor mantém a revisão anterior da lista em `libraries.json.bak`, com acesso restrito ao usuário do processo. Se o arquivo principal estiver ausente ou inválido, o servidor tenta recuperar essa revisão. Inclua os dois arquivos no backup protegido de `DATA_DIR`.
+
 No Android, preencha o endereço HTTPS na aba **Conectar**. O app cria uma lista nesse servidor. Para usar uma lista que já existe, copie o **código de recuperação** do dispositivo original e cole no novo dispositivo. Esse código contém a permissão de escrita: guarde como uma senha. O link de instalação do complemento permite ler seus títulos, então compartilhe apenas com quem pode vê-los.
 
 No Stremio, instale o manifest pela área de complementos. No Nuvio, tente o mesmo link na instalação de complementos compatíveis. Procure os catálogos **CENA · Filmes para assistir** e **CENA · Séries para assistir**. A posição dos menus e o suporte efetivo precisam ser confirmados na versão instalada de cada player.
