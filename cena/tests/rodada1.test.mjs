@@ -117,4 +117,17 @@ test('Logo animado: loop no cabeçalho e na Home, still só em reduced-motion', 
   assert.match(app, picture);
   assert.ok(!index.includes('<img src="brand-still.webp"'));
   assert.ok(!app.includes('min-width: 700px'));
+  // The verification scripts must demand the same contract: the 0.28.37
+  // publication failed because check-packaged-apk.py still asserted the
+  // degraded static header ('brand-loop.webp' not in index), and the
+  // accessibility check expected the bare still as the <img> src.
+  const [packaged, a11y] = await Promise.all([
+    readFile(new URL('../scripts/check-packaged-apk.py', import.meta.url), 'utf8'),
+    readFile(new URL('../scripts/check-accessibility-browser.py', import.meta.url), 'utf8'),
+  ]);
+  assert.ok(!packaged.includes("'brand-loop.webp' not in index"));
+  assert.match(packaged, /picture in index/);
+  assert.match(packaged, /picture in app/);
+  assert.ok(!a11y.includes("to_have_attribute('src', 'brand-still.webp')"));
+  assert.match(a11y, /currentSrc\.endsWith\('\/brand-still\.webp'\)/);
 });

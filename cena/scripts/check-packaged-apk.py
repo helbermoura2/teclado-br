@@ -15,8 +15,16 @@ with ZipFile(apk) as archive:
     assert 'assets/view-components.js' in archive.namelist()
     assert all(archive.read(f'assets/fonts/{font}.woff2')[:4] == b'wOF2' for font in ('manrope', 'playfair-display'))
     assert 'assets/brand-mark.png' in archive.namelist()
-    assert 'brand-still.webp' in index and 'brand-loop.webp' not in index
-    assert 'brand-loop.webp' in app and 'brand-still.webp' in app
+    # Logo contract (0.28.35, restored in 0.28.37): animated loop by
+    # default in header and Home emblem, still only under reduced-motion,
+    # brand-mark.png as the <img> fallback. Never a bare still header.
+    picture = ('<picture><source media="(prefers-reduced-motion: reduce)" '
+               'srcset="brand-still.webp"><source type="image/webp" '
+               'srcset="brand-loop.webp"><img src="brand-mark.png" alt=""></picture>')
+    assert picture in index, 'Header logo must animate (loop), still only in reduced-motion'
+    assert picture in app, 'Home emblem logo must animate (loop), still only in reduced-motion'
+    assert '<img src="brand-still.webp"' not in index and '<img src="brand-still.webp"' not in app
+    assert 'min-width: 700px' not in app
     animation = archive.read('assets/brand-loop.webp')
     assert animation[:4] == b'RIFF' and animation[8:12] == b'WEBP'
     loop = animation.index(b'ANIM')

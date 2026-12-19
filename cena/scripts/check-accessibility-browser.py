@@ -41,7 +41,12 @@ with tempfile.TemporaryDirectory(prefix='cena-accessibility-') as directory:
             ''')
             page.route('https://**/*', lambda route: route.fulfill(content_type='application/json', body='{}'))
             page.goto('http://127.0.0.1:3108', wait_until='domcontentloaded')
-            expect(page.locator('.brand-triangle img')).to_have_attribute('src', 'brand-still.webp')
+            # Logo contract: loop by default, still only in reduced-motion
+            # (this page runs with reduced_motion='reduce'), brand-mark.png
+            # is the <img> fallback — so src is the fallback and the
+            # actually-selected source (currentSrc) is the still.
+            expect(page.locator('.brand-triangle img')).to_have_attribute('src', 'brand-mark.png')
+            page.wait_for_function("document.querySelector('.brand-triangle img').currentSrc.endsWith('/brand-still.webp')")
             page.locator('nav [data-tab="library"]').click()
             expect(page.locator('#library-grid .grid')).to_have_css('grid-template-columns', re.compile(r'^\d+(?:\.\d+)?px \d+(?:\.\d+)?px$'))
             expect(page.get_by_role('heading', name='Minha lista', exact=True)).to_be_focused()
