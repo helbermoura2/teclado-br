@@ -31,6 +31,8 @@ test('Rodada 1: alvos de 44px e piso tipográfico de 11px', async () => {
   assert.match(editorial, /dialog \.close\{width:44px;height:44px\}/);
   assert.match(editorial, /nav button,nav \.camera-nav small\{font-size:var\(--fs-floor\)\}/);
   assert.match(editorial, /--fs-floor:11px/);
+  // Scroll-into-view keeps cards clear of the fixed bottom nav.
+  assert.match(editorial, /\.resume-card,\.poster-card,main section\[id\]\{scroll-margin-block:16px 112px\}/);
 });
 
 test('Rodada 1: skeleton de grade e trilho com shimmer', () => {

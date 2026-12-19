@@ -629,6 +629,9 @@ dialog .chip { font-size: 12px; }
 dialog .close{width:44px;height:44px}
 .collection-back{width:44px;height:44px}
 .resume-dismiss{width:44px;height:44px;min-height:44px}
+/* Scroll-into-view (foco, âncoras, QA) nunca deixa o cartão encostado na
+   borda nem escondido atrás da nav fixa inferior. */
+.resume-card,.poster-card,main section[id]{scroll-margin-block:16px 112px}
 .resume-play{width:44px;height:44px}
 .section-heading button,.link-button,main:has(.home-welcome) .section-heading button,.stats-ranking .link-button{min-height:44px;padding:10px 9px;font-size:13px;font-weight:650;color:var(--violet-400);text-decoration:none}
 .link-button:focus-visible{text-decoration:underline}
