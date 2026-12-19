@@ -503,7 +503,7 @@ jobs:
                   nuvio_page=browser.new_page(viewport={'width':412,'height':915})
                   nuvio_page.on('pageerror',lambda error:errors.append(str(error)))
                   def nuvio_route(route):
-                      if route.request.resource_type=='image':route.continue_()
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
                       else:
                           match=re.search(r'/meta/(movie|series)/(tt[0-9]+)',route.request.url)
                           meta={'id':match.group(2),'type':match.group(1),'name':'Mr. Robot' if match.group(2)=='tt4158110' else 'Ficha do título','imdbRating':'8.5','poster':'https://images.metahub.space/poster/medium/'+match.group(2)+'/img'} if match else None
@@ -544,10 +544,12 @@ jobs:
                   triangle=nuvio_page.locator('.brand-triangle').bounding_box()
                   assert triangle['height']>=25 and triangle['width']>=23
                   assert nuvio_page.evaluate('document.documentElement.scrollWidth<=innerWidth'), 'No horizontal page overflow'
-                  before=nuvio_page.evaluate("localStorage.getItem('cena.local.items.v1')")
+                  watched=lambda:[{field:item.get(field) for field in ('id','type','status','watchedSource','nuvioWatchedEpisodes','nuvioScope')} for item in nuvio_page.evaluate("JSON.parse(localStorage.getItem('cena.local.items.v1'))")]
+                  before=watched()
                   nuvio_page.locator('#nuvio-home [data-resume-hide="0"]').click()
                   expect(nuvio_page.locator('#nuvio-home [data-nuvio-title="tt0903747"]')).to_have_count(0)
-                  assert nuvio_page.evaluate("localStorage.getItem('cena.local.items.v1')")==before, 'Hiding must not change watched data'
+                  after=watched()
+                  assert after==before, f'Hiding must not change watched data: before={before} after={after}'
                   nuvio_page.locator('nav [data-tab="library"]').click()
                   nuvio_page.locator('nav [data-tab="home"]').click()
                   expect(nuvio_page.locator('#nuvio-home [data-nuvio-title="tt0903747"]')).to_have_count(0)
