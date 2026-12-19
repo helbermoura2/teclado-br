@@ -109,22 +109,27 @@ return async function story(item) {
   without.onclick=async()=>{try{await Promise.all([brandAssets,mistAsset]);status.dataset.state='title-only';status.textContent='Você escolheu compartilhar apenas o título.';without.hidden=true;enable();}catch(error){status.dataset.state='error';status.textContent=error.message;}};
   Promise.all([document.fonts?.load('800 88px "Playfair Display"'),document.fonts?.load('800 62px Manrope'),document.fonts?.load('400 33px Manrope')]).then(()=>{if(canvas.isConnected)draw();}).catch(()=>{});
   prepare();
+  const busyStory=(button,label)=>{const original=button.innerHTML;button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML=`<span>${label}</span>`;return ok=>{button.removeAttribute('aria-busy');button.innerHTML=ok?'<span>✓ Pronto</span>':original;setTimeout(()=>{if(button.isConnected){button.innerHTML=original;button.disabled=false;}},900);};};
   $('#save-story').onclick = () => {
     if(save.disabled)return;
+    const doneBusy=busyStory(save,'Gerando imagem…');
     try { if(native && typeof window.CenaAndroid.saveStory==='function') window.CenaAndroid.saveStory(canvas.toDataURL('image/png').split(',')[1]);
       else { const link=document.createElement('a'); link.href=canvas.toDataURL('image/png'); link.download='CENA-Story.png'; link.click(); }
-    } catch { toast('Não consegui salvar o card. Tente outra imagem.'); }
+      doneBusy(true);
+    } catch { doneBusy(false); toast('Não consegui salvar o card. Tente outra imagem.'); }
   };
   $('#share-story').onclick = async () => {
     if(share.disabled)return;
+    const doneBusy=busyStory(share,'Gerando imagem…');
     try {
-      if (native) { window.CenaAndroid.shareStory(canvas.toDataURL('image/png').split(',')[1]); return; }
+      if (native) { window.CenaAndroid.shareStory(canvas.toDataURL('image/png').split(',')[1]); doneBusy(true); return; }
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw Error('Não foi possível gerar a imagem.');
       const file = new File([blob], 'cena-story.png', { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: item.name });
       else { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'cena-story.png'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Imagem salva. Abra o Instagram para publicar.'); }
-    } catch (error) { if (error.name !== 'AbortError') toast('Não foi possível compartilhar a imagem. Tente novamente.'); }
+      doneBusy(true);
+    } catch (error) { doneBusy(error.name==='AbortError'); if (error.name !== 'AbortError') toast('Não foi possível compartilhar a imagem. Tente novamente.'); }
   };
   canvas.closest('.story').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth', block: 'start' });
 }

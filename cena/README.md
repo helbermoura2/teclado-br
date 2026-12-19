@@ -4,7 +4,7 @@ Protótipo Android para fotografar capas ou importar prints, identificar filmes 
 
 ## Instalar pelo celular
 
-O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.35 tem aproximadamente 65 MB e requer Android 8 ou superior.
+O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.36 tem aproximadamente 65 MB e requer Android 8 ou superior.
 
 Instale sobre a edição oficial para manter os dados. Se usa uma edição antiga instalada em paralelo, exporte um backup, restaure-o na edição oficial e confira seus dados antes de desinstalar a antiga. Cada edição tem seus próprios dados.
 
@@ -15,6 +15,7 @@ Instale sobre a edição oficial para manter os dados. Se usa uma edição antig
 - **Descobrir** reúne sugestões e listas por nota IMDb. A ficha mostra sinopse, trailer, opções de streaming e controles da lista.
 - **Estatísticas** usa os dados disponíveis da fonte selecionada. A cobertura pode variar conforme o histórico importado.
 - **Stories** gera cards em PNG para compartilhar.
+- **Rodada 1 (0.28.36):** primário lavanda único, alvos de toque de 44px, piso tipográfico de 11px, processando dentro do botão, skeleton de grade com shimmer e indicador deslizante da navegação inferior.
 
 ## Validar uma mudança
 

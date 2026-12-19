@@ -9,6 +9,10 @@ export function empty(text = 'Sua próxima sessão começa aqui', sub = 'Busque 
 export function loading(message) {
   return `<div class="loading view-loading" role="status"><span aria-hidden="true"></span>${escape(message)}</div>`;
 }
+export function skeletonGrid(message, rail = false, count = 6) {
+  const cards = Array.from({length: count}, () => '<div class="skeleton-card" aria-hidden="true"><div class="skeleton-poster"></div><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>').join('');
+  return `<div class="skeleton-wrap" role="status" aria-label="${escape(message)}"><span class="sr-only">${escape(message)}</span><div class="${rail ? 'skeleton-rail' : 'skeleton-grid'}" aria-hidden="true">${cards}</div></div>`;
+}
 export function loadError(message, retryAttribute) {
   return `<div class="notice view-error"><p role="alert">${escape(message)}</p><button class="secondary" ${retryAttribute}>Tentar novamente</button></div>`;
 }

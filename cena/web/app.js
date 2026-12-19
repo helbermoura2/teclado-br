@@ -1,4 +1,4 @@
-import {escape, tabState, chartValues, empty, loading, loadError} from './view-components.js';
+import {escape, tabState, chartValues, empty, loading, loadError, skeletonGrid} from './view-components.js';
 import {createCaptureMemory} from './capture-memory.js';
 import {prepareCoverReading} from './cover-reading.js';
 import {createTitleAliasResolver} from './title-aliases.js';
@@ -146,7 +146,7 @@ function checkUpdateOnOpen(){
  }catch{}
  window.CenaAndroid.checkUpdates();
 }
-function renderUpdatePanel(){const status=$('#update-status'),install=$('#update-install'),check=$('#update-check');if(!status||!install||!check)return;status.textContent=updateState.message+(updateState.version&&updateState.status==='available'?' Versão '+updateState.version+'.':'');install.hidden=!['available','permission','error'].includes(updateState.status);install.disabled=['checking','downloading','installing'].includes(updateState.status);check.disabled=['checking','downloading','installing'].includes(updateState.status);}
+function renderUpdatePanel(){const status=$('#update-status'),install=$('#update-install'),check=$('#update-check');if(!status||!install||!check)return;status.textContent=updateState.message+(updateState.version&&updateState.status==='available'?' Versão '+updateState.version+'.':'');install.hidden=!['available','permission','error'].includes(updateState.status);install.disabled=['checking','downloading','installing'].includes(updateState.status);check.disabled=['checking','downloading','installing'].includes(updateState.status);const busyLabel={checking:'Verificando…',downloading:'Baixando…',installing:'Instalando…'}[updateState.status];for(const [btn,label] of [[check,'Verificar atualização'],[install,'Atualizar']]){if(busyLabel){btn.setAttribute('aria-busy','true');btn.innerHTML=`<span>${busyLabel}</span>`;}else{btn.removeAttribute('aria-busy');btn.textContent=label;}}}
 let traktState = { connected:false, configured:false, pending:[] };
 let traktWasConnected = false;
 let libraryReady=false, deferredTraktState=null;
@@ -721,6 +721,40 @@ main.addEventListener('click', event => {
 const titleType = item => item.type === 'series' ? 'Série' : 'Filme';
 
 function toast(message) { $('#toast').textContent = message; $('#toast').classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('#toast').classList.remove('visible'), 4000); }
+function setButtonBusy(button, gerundio) {
+  if (!button) return () => {};
+  const original = button.innerHTML, wasDisabled = button.disabled;
+  button.disabled = true; button.setAttribute('aria-busy','true');
+  button.innerHTML = `<span>${escape(gerundio)}</span>`;
+  return (ok = true, doneLabel = '✓ Pronto') => {
+    if (!button.isConnected) return;
+    button.removeAttribute('aria-busy');
+    if (ok) { button.dataset.busyDone = 'true'; button.innerHTML = `<span>${escape(doneLabel)}</span>`;
+      setTimeout(() => { if (button.isConnected) { delete button.dataset.busyDone; button.innerHTML = original; button.disabled = wasDisabled; } }, 900);
+    } else { button.innerHTML = original; button.disabled = wasDisabled; }
+  };
+}
+function flashButtonDone(selector, label = '✓ Salvo') {
+  const button = $(selector); if (!button) return;
+  const original = button.innerHTML; button.dataset.busyDone = 'true';
+  button.innerHTML = `<span>${escape(label)}</span>`;
+  setTimeout(() => { if (button.isConnected) { delete button.dataset.busyDone; button.innerHTML = original; } }, 900);
+}
+function moveNavIndicator() {
+  const nav = document.querySelector('nav'), indicator = nav?.querySelector('.r1-indicator');
+  if (!nav || !indicator) return;
+  const mapped = {collections:'library', connect:'profile'}[tab] || tab;
+  const active = nav.querySelector(`[data-tab="${mapped}"]`);
+  if (!active) return;
+  const span = active.querySelector('span');
+  const target = mapped === 'scan' || !span ? active : span;
+  const navBox = nav.getBoundingClientRect(), box = target.getBoundingClientRect();
+  indicator.style.width = `${box.width}px`; indicator.style.height = `${box.height}px`;
+  indicator.style.transform = `translate(${box.left - navBox.left}px, ${box.top - navBox.top - 12}px)`;
+  nav.classList.add('has-indicator');
+}
+window.addEventListener('resize', () => requestAnimationFrame(moveNavIndicator));
+
 async function api(route, options = {}) {
   if (apiBase === 'local') return localApi(route, options);
   if (!apiBase) throw Error('Conecte o endereço do seu servidor na aba Conectar.');
@@ -849,6 +883,7 @@ function setTab(next, fromBack=false) {
     button.classList.toggle('active',active);
     if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   });
+  requestAnimationFrame(moveNavIndicator);
   if (tab === 'home') home();
   if (tab === 'library') library();
   if (tab === 'scan') scan();
@@ -906,7 +941,7 @@ function home() {
 function renderHomeRecommendations(){
  const target=$('#home-recommendation-grid');if(!target)return;
  const known=new Set(items.map(item=>`${item.type}:${item.id}`)),rows=discoveryResults.filter(item=>!known.has(`${item.type}:${item.id}`)).slice(0,12);
- target.innerHTML=rows.length?horizontalGrid(rows,true):`<div class="home-discovery-empty"><span aria-hidden="true">✧</span><p>${homeRecommendationPending?'Procurando histórias que combinam com você…':'Novas descobertas a partir do que você gosta.'}</p><button class="secondary" id="home-find-suggestions">Encontrar sugestões</button></div>`;
+ target.innerHTML=rows.length?horizontalGrid(rows,true):homeRecommendationPending?skeletonGrid('Procurando histórias que combinam com você…',true):`<div class="home-discovery-empty"><span aria-hidden="true">✧</span><p>${homeRecommendationPending?'Procurando histórias que combinam com você…':'Novas descobertas a partir do que você gosta.'}</p><button class="secondary" id="home-find-suggestions">Encontrar sugestões</button></div>`;
  if($('#home-find-suggestions'))$('#home-find-suggestions').onclick=()=>loadHomeRecommendations(true);
  wireImages();
 }
@@ -1016,7 +1051,7 @@ function discover(){
 }
 function renderHighlights(){
  const target=$('#discovery-highlights');if(!target)return;
- if(!highlightsResults.length){target.innerHTML=highlightsPending?loading('Carregando destaques…'):'<p class="muted">Destaques indisponíveis agora. <button class="highlight-retry">Tentar novamente</button></p>';target.querySelector('.highlight-retry')?.addEventListener('click',()=>loadHighlights(true));return;}
+ if(!highlightsResults.length){target.innerHTML=highlightsPending?skeletonGrid('Carregando destaques…',true):'<p class="muted">Destaques indisponíveis agora. <button class="highlight-retry">Tentar novamente</button></p>';target.querySelector('.highlight-retry')?.addEventListener('click',()=>loadHighlights(true));return;}
  target.innerHTML=['movie','series'].map(type=>{const rows=highlightsResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'Filmes em destaque':'Séries em destaque'}</h2><button data-highlight-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Destaques do catálogo Cinemeta</p>'+(highlightsStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
  target.querySelectorAll('[data-highlight-type]').forEach(button=>button.onclick=()=>{discoveryScroll=window.scrollY;discoveryRailOffsets=[...target.querySelectorAll(".poster-rail")].map(rail=>rail.scrollLeft);highlightView=button.dataset.highlightType;discover();window.scrollTo(0,0);});wireImages();
 }
@@ -1027,7 +1062,7 @@ async function loadHighlights(force=false){
 }
 function renderTopRated(){
  const target=$('#discovery-top-rated');if(!target)return;
- if(!topRatedResults.length){target.innerHTML=topRatedPending?loading('Carregando os 100 melhores…'):'<p class="muted">Os 100 melhores estão indisponíveis agora. <button class="top-rated-retry">Tentar novamente</button></p>';target.querySelector('.top-rated-retry')?.addEventListener('click',()=>loadTopRated(true));return;}
+ if(!topRatedResults.length){target.innerHTML=topRatedPending?skeletonGrid('Carregando os 100 melhores…',true):'<p class="muted">Os 100 melhores estão indisponíveis agora. <button class="top-rated-retry">Tentar novamente</button></p>';target.querySelector('.top-rated-retry')?.addEventListener('click',()=>loadTopRated(true));return;}
  target.innerHTML=['movie','series'].map(type=>{const rows=topRatedResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'100 melhores filmes':'100 melhores séries'}</h2><button data-top-rated-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Nota IMDb via Cinemeta</p>'+(topRatedStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
  target.querySelectorAll('[data-top-rated-type]').forEach(button=>button.onclick=()=>{discoveryScroll=window.scrollY;discoveryRailOffsets=[...document.querySelectorAll('#discovery-highlights .poster-rail, #discovery-top-rated .poster-rail')].map(rail=>rail.scrollLeft);topRatedView=button.dataset.topRatedType;discover();window.scrollTo(0,0);});wireImages();
 }
@@ -1049,7 +1084,7 @@ function renderRecommendations(){
 function patchRecommendationCards(target,rows){
  const current=new Map([...target.querySelectorAll('.poster-card')].map(card=>[card.querySelector('[data-artwork-key]')?.dataset.artworkKey,card]));
  let list=target.querySelector(':scope > .grid');
- if(!rows.length){if(!target.querySelector('.empty'))target.innerHTML=discoveryInfo?'<div class="empty"><p>Sem novas sugestões neste filtro.</p></div>':'';return;}
+ if(!rows.length){if(!target.querySelector('.empty'))target.innerHTML=discoveryInfo?'<div class="empty"><p>Sem novas sugestões neste filtro.</p></div>':skeletonGrid('Preparando sugestões…');return;}
  if(!list){target.innerHTML='<div class="grid"></div>';list=target.firstElementChild;}
  let next=list.firstElementChild;
  for(const item of rows){
@@ -1068,7 +1103,7 @@ async function loadRecommendations(force=false){
  const ticket=++discoveryRequest,selectedFilter=discoveryFilter;
  const known=new Set(items.map(item=>`${item.type}:${item.id}`));
  const exclude=force?discoveryResults.filter(item=>!known.has(`${item.type}:${item.id}`)&&(selectedFilter==='all'||item.type===selectedFilter)).slice(0,24).map(item=>`${item.type}:${item.id}`):[];
- discoveryRefreshing=true;status.textContent=force?'Procurando outras sugestões… Suas capas continuam aqui.':'Preparando sugestões a partir do seu catálogo…';if(button){button.disabled=true;button.textContent='Buscando sugestões…';}
+ discoveryRefreshing=true;status.textContent=force?'Procurando outras sugestões… Suas capas continuam aqui.':'Preparando sugestões a partir do seu catálogo…';const doneBusy=setButtonBusy(button,'Buscando sugestões…');
  try{
   const fingerprint=tasteFingerprint(),value=await recommendationEngine.recommend(items,{force,exclude});
   if(ticket!==discoveryRequest)return;
@@ -1078,7 +1113,7 @@ async function loadRecommendations(force=false){
   discoveryResults=value.items;discoveryInfo=value;discoveryFingerprint=fingerprint;
   if(tab==='discover'&&$('#recommendation-status')){renderRecommendations();if(value.stale)$('#recommendation-status').textContent='Mostrando outras opções do catálogo salvo. Não consegui atualizar o catálogo online agora.';}
  }catch(error){if(status.isConnected)status.textContent='Não consegui atualizar agora. Suas sugestões foram mantidas. '+error.message;}
- finally{discoveryRefreshing=false;const active=$('#refresh-recommendations');if(active){active.disabled=false;active.textContent='Mostrar outras sugestões';}}
+ finally{discoveryRefreshing=false;doneBusy(true,'✓ Atualizado');}
 }
 let scanMatches=null;
 function renderCaptureMatches(target,response,coverLines,restoring=false){
@@ -1112,7 +1147,7 @@ async function analyzeCameraOnline(){
  if(!onlineAI.configured()){toast('Conecte o Gemini no Perfil para analisar a capa.');setTab('connect');$('#online-ai-panel')?.scrollIntoView({block:'center'});return;}
  if(!scanPhoto){toast('Escolha ou fotografe uma capa primeiro.');return;}
  const sequence=cameraSequence,generation=++searchGeneration,status=$('#camera-ai-status'),button=$('#camera-ai-action');cameraAttempt=sequence;
- if(button)button.disabled=true;if(status)status.textContent='Enviando o recorte ao Gemini e conferindo os nomes no catálogo…';
+ const doneBusy=setButtonBusy(button,'Analisando…');if(status)status.textContent='Enviando o recorte ao Gemini e conferindo os nomes no catálogo…';
  try{
   const image=await cameraJpeg();if(sequence!==cameraSequence)return;
   const hints=await onlineAI.identifyCover(image,cameraLines,cameraRegions);
@@ -1125,7 +1160,7 @@ async function analyzeCameraOnline(){
   else {renderCaptureMatches($('#search-results'),{items:[],mode:'vision'},cameraLines);if(status?.isConnected)status.textContent='Não consegui confirmar o título completo no catálogo. As sugestões sem concordância com a capa foram descartadas. Tente outro recorte ou ajuste o texto.';}
   if(readTitle&&$('#scan-query'))$('#scan-query').value=readTitle.slice(0,150);
  }catch(error){if(sequence===cameraSequence&&status?.isConnected)status.textContent=error.message;}
- finally{if(button?.isConnected)button.disabled=false;}
+ finally{doneBusy(Boolean(status?.textContent?.startsWith('Análise concluída')),'✓ Identificado');}
 }
 let searchTimer, searchController;
 function cancelSearch(){
@@ -1134,7 +1169,7 @@ function cancelSearch(){
   searchGeneration++;
 }
 function bindSearch(form,input){
-  form.onsubmit=event=>{event.preventDefault();runSearch(input.value);};
+  form.onsubmit=async event=>{event.preventDefault();const doneBusy=setButtonBusy(event.submitter,'Buscando…');try{await runSearch(input.value);}finally{doneBusy(true,'✓ Buscado');}};
   input.addEventListener('input',event=>{
     cancelSearch();
     const value=input.value.trim();
@@ -1153,7 +1188,7 @@ async function runSearch(query, coverLines = null) {
   cancelSearch();
   const generation = searchGeneration;
   const controller=searchController=new AbortController();
-  target.innerHTML = loading('Buscando títulos…');
+  target.innerHTML = skeletonGrid('Buscando títulos…');
   try {
     const response = coverLines && apiBase === 'local' ? { items: await identifyCover(coverLines,abortableFetch(controller.signal),{enrich:enrichCameraTitle}), mode: 'assisted' } : await api(`/api/search?q=${encodeURIComponent(query)}`,{signal:controller.signal});
     if (generation !== searchGeneration || !target.isConnected) return;
@@ -1568,8 +1603,8 @@ function showDetail(item, enriched = false, capture = null) {
   $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2 id="detail-title">${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><button class="link-button" id="synopsis-cancel" hidden>Manter texto original</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">▶</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">↗</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ↗</a></div></section>${captureReview}<div id="detail-list-actions"><button class="primary wide" id="add-title">${addLabel}</button></div><p id="detail-action-status" role="status" aria-live="polite"></p>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p><div id="detail-facts">${detailFacts(item)}</div>${saved ? `<div class="status-label">✓ ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? '<p class="muted">✓ Assistido confirmado no histórico Nuvio.</p>' : ''}${saved?.watchedSource === "Trakt" ? '<p class="muted">✓ Assistido confirmado no histórico Trakt.</p>' : ''}<div class="actions"><button class="secondary" id="rate-title">☆ Avaliar</button><button class="secondary" id="share-title">↗ Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? '↺ Rever depois' : '✓ Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover da lista</button><section class="notice" id="remove-confirmation" hidden><p>Remover este título da sua lista?</p><div class="actions"><button class="secondary" id="cancel-remove">Cancelar</button><button class="danger" id="confirm-remove">Remover título</button></div><p role="status"></p></section>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">✧ Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
   mountDirectSend($('#add-title'),item);
   mountTrailer(item);
-  $('#add-title').onclick = () => {
-    if(saved?.status !== 'watchlist') return save(item,'watchlist',capture);
+  $('#add-title').onclick = async event => {
+    if(saved?.status !== 'watchlist'){const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item,'watchlist',capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#add-title');return;}
     syncDetailActions('Este título já está na sua lista.');
   };
   if(capture){
@@ -1596,12 +1631,12 @@ function showDetail(item, enriched = false, capture = null) {
       toast('Correspondência descartada.');
     };
   }
-  if ($('#mark-status')) $('#mark-status').onclick = () => save(item, saved.status === 'watched' ? 'watchlist' : 'watched', capture);
+  if ($('#mark-status')) $('#mark-status').onclick = async event => {const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item, saved.status === 'watched' ? 'watchlist' : 'watched', capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#mark-status');};
   if ($('#remove-title')) {
     const confirmation=$('#remove-confirmation');
     $('#remove-title').onclick=()=>{confirmation.hidden=false;$('#cancel-remove').focus();};
     $('#cancel-remove').onclick=()=>{confirmation.hidden=true;$('#remove-title').focus();};
-    $('#confirm-remove').onclick=()=>remove(item);
+    $('#confirm-remove').onclick=async event=>{const doneBusy=setButtonBusy(event.currentTarget,'Removendo…');await remove(item);doneBusy(true,'✓ Removido');};
   }
   syncDetailActions();
   $('#share-title').onclick = () => story(item);

@@ -598,3 +598,60 @@ dialog .chip { font-size: 12px; }
   .app nav { bottom: max(5px, env(safe-area-inset-bottom)); }
   dialog { max-height: 86dvh; }
 }
+
+/* ===== Rodada 1 (0.28.36) — primário lavanda único, alvos 44px, piso 11px,
+   processando no botão, skeleton de grade, indicador deslizante da nav.
+   Demo aprovada pelo Helber; plano cena-ia §2/§4/§5.8/§5.9/§6. ===== */
+:root{--violet-200:#e4ccff;--violet-300:#d8c2ff;--violet-400:#c4a1ff;--violet-500:#a678f5;--on-primary:#241233;--surface-1:#14121c;--surface-2:#1c1828;--surface-3:#262035;--fs-floor:11px;--fs-meta:12.5px;--fs-ui:14px}
+.primary,.secondary,.danger{font-size:var(--fs-ui);border-radius:14px;gap:8px}
+.primary{min-height:52px;color:var(--on-primary);background:linear-gradient(130deg,var(--violet-200),#c9a6f5);border:1px solid rgba(255,255,255,.4)}
+.primary:active{background:linear-gradient(130deg,var(--violet-200),#b98fee)}
+.secondary{min-height:48px;background:var(--surface-2);border:1px solid rgba(255,255,255,.12);color:#f6f2fc}
+.secondary:active{background:var(--surface-3)}
+.danger{min-height:48px;background:#3a1e2a;color:#ff9eb5;border:1px solid rgba(255,158,181,.25)}
+.primary:active,.secondary:active,.danger:active{transform:scale(.98)}
+#main[data-screen=home] .capture-hero .primary,.capture-hero .primary{min-height:52px;padding:12px 16px;font-size:var(--fs-ui)}
+.library-titlebar .secondary{min-height:48px;font-size:var(--fs-ui)}
+.episode-sync-actions button{min-height:44px;font-size:var(--fs-meta)}
+.episode-check{min-height:44px}
+#main[data-screen="scan"] .scan-ai-trigger{min-height:48px}
+#main[data-screen="scan"] .scan-ai-preferences summary{min-height:44px}
+.stats-filters select{min-height:46px}
+#story-logo-controls input[type=range]{min-height:44px}
+.chip{min-height:44px;border-radius:999px;padding:10px 16px;font-size:var(--fs-meta);position:relative;z-index:1}
+.chip.selected,.chip[aria-pressed=true]{background:rgba(196,161,255,.16);border-color:var(--violet-500);color:var(--violet-300)}
+.library-status-filters .chip,.profile-stat-tabs .chip,.period-controls button{min-height:44px;font-size:var(--fs-meta)}
+.stats-actors .chip{min-width:44px;min-height:44px}
+.feedback-actions .chip{min-height:44px}
+.profile-main-tab{min-height:44px;font-size:var(--fs-meta)}
+.viewing-week .chip{border-radius:12px}
+.header-tools .icon-button,#profile-shortcut{width:44px;height:44px;min-height:44px;border-radius:50%}
+dialog .close{width:44px;height:44px}
+.collection-back{width:44px;height:44px}
+.resume-dismiss{width:44px;height:44px;min-height:44px}
+.resume-play{width:44px;height:44px}
+.section-heading button,.link-button,main:has(.home-welcome) .section-heading button,.stats-ranking .link-button{min-height:44px;padding:10px 9px;font-size:13px;font-weight:650;color:var(--violet-400);text-decoration:none}
+.link-button:focus-visible{text-decoration:underline}
+nav button,nav .camera-nav small{font-size:var(--fs-floor)}
+.eyebrow,main:has(.home-welcome) .section-heading .eyebrow,.version-tag,.poster-art .badge,.poster-art .imdb-score,.series-badges .imdb-score,.resume-copy .imdb-score,.resume-copy small,.resume-copy .continuity-source,.resume-copy .continuity-secondary,.resume-rail.expanded .continuity-secondary,.resume-play,.highlight-source,.watch-years,.attribution,.capture-strip small,.collection-tile-art .fallback,.diary-art .fallback,.stats-rank-art .fallback,.profile-hero>span,.profile-bar-column,.profile-bar-column small,.series-grid-card small,.poster-card>small,.home-series-copy small,#detail-providers small,#home-viewing .diary-streak,.diary-day-heading small,.diary-sources span,.viewing-week button span:last-child,.poster-art[data-artwork-state=loading]::after,.poster-art[data-artwork-state=missing]::after,#artwork-progress,.history-stat-grid span,.stats-year-strip span,.stats-weekdays small,.episode-main small,.episode-sync-actions small,.history-entry-copy small,.history-filters label,.history-row time,.recommendation-reason,.settings-quick button,.viewing-ribbon,#main[data-screen="scan"] .scan-ai-online,#main[data-screen="scan"] .scan-ai-topline small{font-size:var(--fs-floor);line-height:1.4}
+.poster-art .badge,.poster-art .imdb-score{padding:2px 5px;letter-spacing:0}
+button[aria-busy="true"]{pointer-events:none;opacity:.88;cursor:progress}
+button[aria-busy="true"]::before{content:'';flex:none;width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:r1-spin .7s linear infinite}
+.primary[aria-busy="true"]::after{display:none}
+button[data-busy-done="true"]{opacity:1}
+@keyframes r1-spin{to{transform:rotate(360deg)}}
+.skeleton-wrap{padding:6px 0 2px}
+.skeleton-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.skeleton-rail{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(104px,31%);gap:12px;overflow:hidden}
+.skeleton-card{display:grid;gap:8px}
+.skeleton-poster{aspect-ratio:2/3;border-radius:14px;background:linear-gradient(120deg,var(--surface-1) 30%,#241d38 50%,var(--surface-1) 70%);background-size:220% 100%;animation:r1-shimmer 1.2s ease-in-out infinite}
+.skeleton-line{height:11px;border-radius:6px;background:var(--surface-1);animation:r1-shimmer 1.2s ease-in-out infinite}
+.skeleton-line.short{width:60%}
+@keyframes r1-shimmer{0%{background-position:120% 0;opacity:.75}50%{opacity:1}100%{background-position:-120% 0;opacity:.75}}
+.poster-art[data-artwork-state=loading]::before{animation-duration:1.2s}
+nav{position:fixed}
+nav .r1-indicator{position:absolute;top:12px;left:0;width:39px;height:31px;border-radius:12px;background:rgba(192,153,240,.16);border:1px solid rgba(192,153,240,.25);pointer-events:none;opacity:0;transition:transform 220ms cubic-bezier(.2,.8,.2,1),width 220ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease}
+nav.has-indicator .r1-indicator{opacity:1}
+nav.has-indicator button.active:not(.camera-nav)>span{background:transparent;border-color:transparent}
+nav button{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){.skeleton-poster,.skeleton-line,button[aria-busy="true"]::before{animation:none}nav .r1-indicator{transition:none}}
