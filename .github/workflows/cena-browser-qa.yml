@@ -28,7 +28,7 @@ jobs:
           from pathlib import Path
           from playwright.sync_api import sync_playwright, expect
           def visible(locator):
-              probe_js = "el => { el.scrollIntoView({block:'center',inline:'nearest'}); const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2; const cy = r.top + r.height / 2; const centerIn = cx >= 0 && cx < window.innerWidth && cy >= 0 && cy < window.innerHeight; const hit = centerIn ? document.elementFromPoint(cx, cy) : null; const hitSelf = !!hit && (hit === el || el.contains(hit)); return {rect: {top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height}, scrollY: window.scrollY, inner: {width: window.innerWidth, height: window.innerHeight}, centerIn, hitSelf, docH: document.documentElement.scrollHeight}; }"
+              probe_js = "el => { el.scrollIntoView({block:'center', inline:'nearest'}); const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2; const cy = r.top + r.height / 2; const centerIn = cx >= 0 && cx < window.innerWidth && cy >= 0 && cy < window.innerHeight; const hit = centerIn ? document.elementFromPoint(cx, cy) : null; const hitSelf = !!hit && (hit === el || el.contains(hit)); return {rect: {top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height}, scrollY: window.scrollY, inner: {width: window.innerWidth, height: window.innerHeight}, centerIn, hitSelf, docH: document.documentElement.scrollHeight}; }"
               deadline = time.monotonic() + 30
               info = None
               while True:
