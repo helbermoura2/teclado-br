@@ -69,3 +69,29 @@ test('Estatísticas na nav sai do histórico dedicado e QA centra toda interaç�
     /\.(click|fill|select_option|check|uncheck)\(/.test(line) && !line.includes('visible('));
   assert.deepEqual(bare, []);
 });
+
+test('Contrato de extração do build: local-model é do vision QA, mobile-search do browser QA', async () => {
+  const [vision, browser] = await Promise.all([
+    readFile(new URL('../../.github/workflows/cena-vision-qa.yml', import.meta.url), 'utf8'),
+    readFile(new URL('../../.github/workflows/cena-browser-qa.yml', import.meta.url), 'utf8'),
+  ]);
+  // The public build extracts the emulator script from cena-vision-qa.yml
+  // job local-model and the browser script from cena-browser-qa.yml job
+  // mobile-search. Reading local-model from the browser file died with
+  // KeyError: 'local-model' after the browser QA went green.
+  assert.match(vision, /^jobs:\n  local-model:/m);
+  assert.match(browser, /^jobs:\n  mobile-search:/m);
+  assert.ok(!/^  local-model:/m.test(browser));
+  // Every instrumented class named in the vision script exists, so the
+  // expected OK (N tests) count can be derived from the sources instead
+  // of a hardcoded number that drifts when a test is added.
+  const listed = vision.match(/-e class ([A-Za-z0-9.,]+)/)[1].split(',');
+  assert.ok(listed.length > 0);
+  let count = 0;
+  for (const cls of listed) {
+    const path = cls.replaceAll('.', '/') + '.kt';
+    const src = await readFile(new URL(`../android/app/src/androidTest/java/${path}`, import.meta.url), 'utf8');
+    count += (src.match(/@Test\b/g) || []).length;
+  }
+  assert.ok(count > 0);
+});
