@@ -1,0 +1,143 @@
+/* CENA IA — ficha reorganizada (Rodada 3, tópicos 6+22 da auditoria
+   premium VIP; demo aprovada pelo Helber em 2026-12-19).
+   Primário contextual fixo no rodapé, grade secundária 2×2, terciários
+   em lista, destrutivo isolado, Onde assistir com JustWatch externo.
+   Só transform/opacity; reduced-motion desliga; tokens da Rodada 2. */
+
+/* Status forma + rótulo no topo da ficha, nunca só cor. */
+.detail-status-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 28px; padding: 3px 11px 3px 8px; margin-bottom: 10px;
+  border-radius: var(--r-full, 999px); border: 1px solid var(--line-strong);
+  font-size: var(--fs-floor); font-weight: 750; letter-spacing: .02em;
+  color: var(--text-1); background: var(--surface-2);
+}
+.detail-status-pill[data-status="watched"] { color: var(--status-watched); border-color: var(--status-watched); background: var(--status-watched-bg); }
+.detail-status-pill[data-status="watchlist"] { color: var(--status-want); border-color: var(--violet-500); }
+.detail-status-pill[data-status="progress"] { color: var(--status-progress); border-color: var(--status-progress); }
+
+/* Grade secundária 2×2 logo abaixo da sinopse/trailer. */
+.detail-action-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px; margin: 18px 0 4px;
+}
+.detail-action-grid .secondary {
+  min-height: 52px; font-size: var(--fs-ui); padding-inline: 10px;
+}
+.detail-action-grid .secondary[aria-expanded="true"] {
+  border-color: var(--violet-500); color: var(--violet-200);
+}
+
+/* Cartão Onde assistir: serviços reais, filtro e JustWatch externo. */
+#detail-providers { margin-top: 12px; }
+#detail-providers[hidden] { display: none; }
+#detail-providers .providers-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+}
+#detail-providers .providers-age { font-size: var(--fs-floor); color: var(--text-3); white-space: nowrap; }
+#detail-providers .provider-row { margin: 10px 0; }
+#detail-providers .provider-row > strong {
+  display: block; font-size: var(--fs-floor); letter-spacing: .12em;
+  text-transform: uppercase; color: var(--text-3); margin-bottom: 6px;
+}
+#detail-providers .provider-names { display: flex; flex-wrap: wrap; gap: 7px; }
+#detail-providers .provider-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
+  padding: 6px 12px; border-radius: var(--r-full, 999px);
+  border: 1px solid var(--line-strong); background: var(--surface-2);
+  color: var(--text-1); font-size: var(--fs-meta); font-weight: 650;
+}
+#detail-providers .provider-chip[aria-pressed="true"] {
+  border-color: var(--violet-500); color: var(--violet-200); background: var(--surface-3);
+}
+#detail-providers .providers-filter {
+  display: flex; align-items: center; gap: 9px; min-height: 44px;
+  margin-top: 12px; font-size: var(--fs-meta); color: var(--text-2); cursor: pointer;
+}
+#detail-providers .providers-filter input { width: 20px; height: 20px; min-height: 0; accent-color: var(--violet-500); }
+#detail-providers .providers-new {
+  margin-top: 12px; padding: 11px 13px; border-radius: var(--r-md);
+  border: 1px solid var(--status-watched); background: var(--status-watched-bg);
+  color: var(--text-1); font-size: var(--fs-meta); line-height: 1.5;
+}
+#detail-providers .providers-justwatch { margin-top: 14px; min-height: 52px; }
+#detail-providers .providers-credit { display: block; margin-top: 9px; }
+
+/* Terciários em lista: uma linha por destino, alvo cheio. */
+.detail-tertiary { margin-top: 22px; border-top: 1px solid var(--line); }
+.detail-tertiary > section, .detail-tertiary > .detail-tertiary-block {
+  padding: 16px 0; border-bottom: 1px solid var(--line);
+}
+.detail-tertiary h3 { margin-top: 0; }
+.detail-tertiary .detail-section { border-top: 0; margin-top: 0; padding-top: 0; }
+.detail-tertiary .direct-send { padding: 4px 0; }
+.detail-remove-zone { margin-top: 22px; }
+.detail-remove-zone #remove-title {
+  width: 100%; min-height: 52px; border-radius: var(--r-md);
+  border: 1px solid var(--danger); background: transparent;
+  color: var(--danger); font-size: var(--fs-ui); font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+
+/* Rodapé fixo com primário contextual: sempre alcançável, nunca rola
+   para fora. Fica dentro do dialog, grudado embaixo com vidro OLED. */
+.detail-footer {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  background: color-mix(in oklch, var(--bg-1) 88%, transparent);
+  border-top: 1px solid var(--line-strong);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.detail-footer .detail-footer-status {
+  flex: 1; min-width: 0; font-size: var(--fs-floor); color: var(--text-3);
+  line-height: 1.4;
+}
+.detail-footer .detail-footer-status:empty { display: none; }
+.detail-footer .primary {
+  flex: 2; min-height: 54px; font-size: var(--fs-body);
+  border-radius: var(--r-md);
+}
+.detail-footer .detail-footer-secondary { min-height: 54px; white-space: nowrap; }
+/* Espaço para o conteúdo não nascer escondido atrás do rodapé. */
+#detail-content .detail-body { padding-bottom: 28px; }
+
+/* Skeleton da ficha enquanto a ficha completa não chega. */
+.detail-skeleton { display: grid; gap: 10px; margin: 16px 0; }
+.detail-skeleton span {
+  display: block; height: 14px; border-radius: var(--r-sm);
+  background: linear-gradient(110deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%);
+  background-size: 220% 100%;
+}
+.detail-skeleton span:nth-child(2) { width: 82%; }
+.detail-skeleton span:nth-child(3) { width: 64%; }
+
+/* Cascata de seções na abertura (teto de itens, transform/opacity). */
+@media (prefers-reduced-motion: no-preference) {
+  .detail-body.detail-cascade > * { animation: detail-section-in 320ms var(--ease, ease-out) both; }
+  .detail-body.detail-cascade > *:nth-child(2) { animation-delay: 40ms; }
+  .detail-body.detail-cascade > *:nth-child(3) { animation-delay: 80ms; }
+  .detail-body.detail-cascade > *:nth-child(4) { animation-delay: 120ms; }
+  .detail-body.detail-cascade > *:nth-child(5) { animation-delay: 160ms; }
+  .detail-body.detail-cascade > *:nth-child(6) { animation-delay: 200ms; }
+  .detail-body.detail-cascade > *:nth-child(n+7) { animation-delay: 240ms; }
+  .detail-footer { animation: detail-footer-in 300ms var(--ease, ease-out) both; }
+  .detail-skeleton span { animation: detail-skeleton-shimmer 1.4s ease-in-out infinite; }
+  #detail-providers:not([hidden]) { animation: detail-section-in 260ms var(--ease, ease-out) both; }
+}
+@keyframes detail-section-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes detail-footer-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes detail-skeleton-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-body.detail-cascade > *, .detail-footer,
+  .detail-skeleton span, #detail-providers:not([hidden]) { animation: none; }
+}

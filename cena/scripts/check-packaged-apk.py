@@ -56,6 +56,11 @@ with ZipFile(apk) as archive:
     assert 'assets/home.css' in archive.namelist()
     assert 'home.css' in index and index.index('editorial.css') < index.index('home.css')
     assert 'prefers-reduced-motion' in archive.read('assets/home.css').decode()
+    # Ficha reorganizada (0.28.42): camada da ficha embarcada e ligada.
+    assert 'assets/detail.css' in archive.namelist()
+    assert 'detail.css' in index and index.index('home.css') < index.index('detail.css')
+    assert 'detail-footer' in archive.read('assets/detail.css').decode()
+    assert 'justwatch.com/br/busca' in archive.read('assets/availability.js').decode()
     identification = archive.read('assets/identify-cover.js').decode()
     assert 'compareCovers' in app and 'coverInput(result)' in app
     assert 'result.title' in identification and 'result.phrases' in identification

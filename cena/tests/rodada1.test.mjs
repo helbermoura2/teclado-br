@@ -431,7 +431,9 @@ test('Rodada 2: ícones Remix vendorizados, glifo de ação aposentado', async (
   assert.match(app, /statusIcon\('watchlist'\)/);
   assert.match(app, /statusIcon\('watched'\)/);
   assert.match(app, /statusIcon\('progress'\)/);
-  assert.match(app, /statusIcon\(saved\.status\)/);
+  // Rodada 3: o selo do detalhe virou pílula de status no topo da ficha.
+  assert.match(app, /detail-status-pill status-label/);
+  assert.match(app, /statusIcon\(pillStatus,15\)/);
   assert.match(icons, /watchlist: 'bookmark-line'/);
   assert.match(icons, /watched: 'check-line'/);
   assert.match(icons, /progress: 'time-line'/);
@@ -506,4 +508,30 @@ test('Servidor serve todo arquivo referenciado pela web (imports e index)', asyn
   }
   const missing = [...refs].filter(r => !served.has(r)).sort();
   assert.deepEqual(missing, [], `arquivos referenciados sem rota no servidor: ${missing}`);
+});
+
+// ---- Ficha reorganizada (0.28.42): tópicos 6+22 aprovados pelo Helber ----
+
+test('Ficha: primário contextual fixo, grade 2×2, terciários, remover isolado', async () => {
+  const [detail, index, app] = await Promise.all([
+    web('detail.css'), web('index.html'), web('app.js')]);
+  assert.ok(index.indexOf('home.css') > -1 &&
+    index.indexOf('home.css') < index.indexOf('detail.css'),
+    'detail.css fora da ordem de carga');
+  for (const marker of ['detail-footer', 'detail-action-grid',
+    'detail-status-pill', 'detail-tertiary', 'detail-remove-zone',
+    'detail-skeleton', 'detail-cascade', 'prefers-reduced-motion']) {
+    assert.ok(detail.includes(marker), `detail.css sem ${marker}`);
+  }
+  // Primário contextual por estado, nunca o inerte antigo.
+  assert.match(app, /detailPrimaryAction\(saved,item\)/);
+  assert.ok(!app.includes('Está na minha lista'), 'primário inerte voltou');
+  for (const id of ['where-watch', 'detail-providers', 'detail-direct-send']) {
+    assert.ok(app.includes(`id="${id}"`), `ficha sem #${id}`);
+  }
+  // Onde assistir: JustWatch externo, filtro e cache com idade.
+  assert.match(app, /Abrir no JustWatch Brasil/);
+  assert.match(app, /Só nos meus serviços/);
+  assert.match(app, /writeAvailabilityCache/);
+  assert.match(app, /newSubscriptionServices/);
 });

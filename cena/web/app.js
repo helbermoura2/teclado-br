@@ -6,7 +6,7 @@ import {createTitleAliasResolver} from './title-aliases.js';
 import {recentWatches,viewingDayKey,viewingDays} from './recent-watches.js';
 import {createOnlineAI} from './online-ai.js';
 import {createRemoteLibrary} from './remote-library.js';
-import {availabilityRows} from './availability.js';
+import {availabilityRows, justWatchSearchUrl, normalizeService, readMyServices, toggleMyService, filterAvailabilityRows, readAvailabilityCache, writeAvailabilityCache, availabilityIsFresh, availabilityAgeLabel, newSubscriptionServices, detailPrimaryAction} from './availability.js';
 import {profileCollection,yearlyHistory,personalRatings,watchedGenres,watchedTitles,castRanking,combinedViewing} from './profile-stats.js';
 import {NuvioSeriesEngine} from './nuvio-series.js';
 import {seriesUniverse,seriesCards,nextEpisodeEntries,combineContinuity,traktPausedEntries,currentTraktProgress} from './series-continuity.js';
@@ -171,8 +171,12 @@ function remoteChanged(fresh){
       refreshCurrentView();
       if($('#detail').open&&detailItem){
         const saved=fresh.find(item=>item.id===detailItem.id&&item.type===detailItem.type);
-        const add=$('#add-title');
-        if(add)add.innerHTML=saved?.status==='watchlist'?icon('check-line')+' Está na minha lista':icon('bookmark-line')+' Quero assistir';
+        // Primário contextual (0.28.42): se a sincronização mudou o
+        // estado, a ficha remonta com a ação certa no rodapé — nunca
+        // reescreve o botão para um rótulo inerte.
+        const expected=detailPrimaryAction(saved,detailItem);
+        const expectedId=expected.kind==='add'?'add-title':expected.kind==='watched'?'mark-status':'detail-primary';
+        if(!document.getElementById(expectedId)&&!$('#story-canvas')&&!$('#similar-panel')?.childNodes.length)showDetail(detailItem,true);
         syncDetailActions('Lista sincronizada.');
       }
     }
@@ -493,24 +497,49 @@ function renderTitleHistory(item){
 const artworkResolver = new ArtworkResolver({storage:storage});
 const ratingsResolver=new RatingsResolver({storage:storage});
 let streamingConfigured=false,streamingMessage='Configure sua chave gratuita do TMDB para exibir os serviços no Brasil.';
-const streamingData=new Map(),streamingPending=new Set(),streamingObserved=new WeakSet(),cinemaData=new Map(),cinemaPending=new Set();
+const streamingData=new Map(),streamingPending=new Set(),streamingObserved=new WeakSet(),streamingFetched=new Set(),cinemaData=new Map(),cinemaPending=new Set();
 const tmdbPosterRecovery=new Set();
 function recoverTmdbPoster(key,value){if(!/^\/[A-Za-z0-9_.-]{1,120}\.(jpg|png)$/.test(value?.poster||'')||tmdbPosterRecovery.has(key))return;const item=artworkModels.get(key),nodes=[...document.querySelectorAll('.poster-art[data-artwork-key]')].filter(node=>node.dataset.artworkKey===key&&!node.querySelector(':scope > img'));if(!item||!nodes.length)return;tmdbPosterRecovery.add(key);artworkResolver.remember(item,'https://image.tmdb.org/t/p/w500'+value.poster);const pending=artworkResolver.jobs.get(key);Promise.resolve(pending).finally(()=>{artworkResolver.failures.delete(key);tmdbPosterRecovery.delete(key);for(const node of nodes)if(node.isConnected&&!node.querySelector(':scope > img'))hydrateArtwork(node);});}
-function requestStreaming(node){if(!streamingConfigured||!node.isConnected)return;const key=node.dataset.streamKey;if(!/^(movie|series):tt\d{5,12}$/.test(key||'')||streamingData.has(key)||streamingPending.has(key))return;const [type,id]=key.split(':');streamingPending.add(key);window.CenaAndroid?.findStreaming?.(id,type);}
+function requestStreaming(node){if(!streamingConfigured||!node.isConnected)return;const key=node.dataset.streamKey;if(!/^(movie|series):tt\d{5,12}$/.test(key||'')||streamingPending.has(key))return;if(streamingData.has(key)&&(streamingFetched.has(key)||availabilityIsFresh(readAvailabilityCache(storage,key))))return;const [type,id]=key.split(':');streamingPending.add(key);window.CenaAndroid?.findStreaming?.(id,type);}
+// Cartão Onde assistir (tópicos 6+22): serviços reais via TMDB, filtro
+// "Só nos meus serviços" com marcação tocando no nome, cache persistente
+// com idade honesta e botão externo JustWatch Brasil (sem scraping).
+function paintDetailProviders(node,value){
+ node._cenaValue=value;
+ const key=node.dataset.streamKey;
+ const cached=readAvailabilityCache(storage,key);
+ const effective=value||cached?.value;
+ const rows=availabilityRows(effective);
+ const mine=readMyServices(storage);
+ const onlyMine=storage.getItem('cena.availability.onlyMine.v1')==='1';
+ const visible=filterAvailabilityRows(rows,mine,onlyMine);
+ const age=cached?availabilityAgeLabel(cached.at):'';
+ const fresh=availabilityIsFresh(cached);
+ const justWatch=node.dataset.justwatch||justWatchSearchUrl(detailItem||{});
+ let body='';
+ if(rows.length){
+   if(onlyMine&&!mine.length)body='<p class="muted">Marque seus serviços tocando nos nomes abaixo para usar este filtro.</p>';
+   else if(onlyMine&&!visible.length)body='<p class="muted">Nenhum dos seus serviços tem este título nesta consulta.</p>';
+   body+=(onlyMine&&mine.length?visible:rows).map(row=>`<div class="provider-row"><strong>${escape(row.label)}</strong><div class="provider-names">${row.names.map(name=>`<button type="button" class="provider-chip" data-provider-service="${escape(name)}" aria-pressed="${mine.includes(normalizeService(name))}" title="Toque para ${mine.includes(normalizeService(name))?'desmarcar':'marcar'} como meu serviço">${mine.includes(normalizeService(name))?icon('check-line',14):''}${escape(name)}</button>`).join('')}</div></div>`).join('');
+ }else{
+   body=`<p class="muted">${!streamingConfigured?'TMDB não conectado: conecte em Conexões para ver os serviços aqui, ou abra a busca no JustWatch Brasil.':effective?'Disponibilidade não confirmada nesta consulta.':'Consultando serviços…'}</p>`;
+ }
+ const entered=node.dataset.newServices?JSON.parse(node.dataset.newServices):[];
+ node.innerHTML=`<div class="providers-head"><h3>Onde assistir no Brasil</h3>${age?`<span class="providers-age">${escape(age)}${fresh||!streamingConfigured?'':' · atualizando…'}</span>`:''}</div>${body}${entered.length?`<p class="providers-new">${icon('check-line',16)} Entrou num serviço seu: <strong>${escape(entered.join(', '))}</strong>.</p>`:''}<label class="providers-filter"><input type="checkbox" id="providers-only-mine" ${onlyMine?'checked':''}> Só nos meus serviços</label><a class="primary wide providers-justwatch" href="${escape(justWatch)}" target="${window.CenaAndroid?'_self':'_blank'}" rel="noopener noreferrer">${icon('external-link-line')} Abrir no JustWatch Brasil</a><small class="providers-credit">JustWatch via TMDB · toque num serviço para marcar como seu</small>`;
+ const filter=node.querySelector('#providers-only-mine');
+ if(filter)filter.onchange=()=>{storage.setItem('cena.availability.onlyMine.v1',filter.checked?'1':'0');paintDetailProviders(node,node._cenaValue);};
+ for(const chip of node.querySelectorAll('[data-provider-service]'))chip.onclick=()=>{toggleMyService(storage,chip.dataset.providerService);paintDetailProviders(node,node._cenaValue);};
+}
 function paintStreaming(node,value){
  if(node.onCenaAvailability){node.onCenaAvailability(value,streamingConfigured,cinemaData.get(node.dataset.streamKey));return;}
- if(node.id==='detail-providers'){
-   const rows=availabilityRows(value);
-   node.innerHTML=`<h3>Onde assistir no Brasil</h3>${rows.length?rows.map(row=>`<p><strong>${escape(row.label)}</strong> · ${escape(row.names.join(', '))}</p>`).join('')+'<small>JustWatch via TMDB</small>':`<p class="muted">${!streamingConfigured?'Conecte o TMDB em Conexões.':value?'Disponibilidade não confirmada nesta consulta.':'Consultando serviços…'}</p>`}`;
-   return;
- }
+ if(node.id==='detail-providers'){paintDetailProviders(node,value);return;}
  node.replaceChildren();node.classList.remove('has-stream');node.removeAttribute('title');if(!value?.logo||!/^\/[A-Za-z0-9_.-]{1,120}\.png$/.test(value.logo))return;const img=document.createElement('img');img.src='https://image.tmdb.org/t/p/w92'+value.logo;img.alt='Disponível em '+String(value.name||'streaming');img.loading='lazy';node.append(img);node.title=img.alt;node.classList.add('has-stream');}
 const streamingObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)requestStreaming(entry.target);},{rootMargin:'150px'}):null;
 function requestCinema(node,key){
  if(!streamingConfigured||typeof window.CenaAndroid?.findCinema!=='function'||node.id==='story-availability'||!node.onCenaAvailability||!/^movie:tt\d{5,12}$/.test(key)||cinemaData.has(key)||cinemaPending.has(key))return;
  cinemaPending.add(key);window.CenaAndroid.findCinema(key.slice(6));
 }
-function wireStreaming(){for(const node of document.querySelectorAll('[data-stream-key]')){const cached=streamingData.get(node.dataset.streamKey);requestCinema(node,node.dataset.streamKey);if(cached||node.id==='detail-providers'||node.onCenaAvailability)paintStreaming(node,cached);if(streamingObserved.has(node))continue;streamingObserved.add(node);if(streamingObserver)streamingObserver.observe(node);else requestStreaming(node);}}
+function wireStreaming(){for(const node of document.querySelectorAll('[data-stream-key]')){let cached=streamingData.get(node.dataset.streamKey);if(!cached&&node.id==='detail-providers'){const entry=readAvailabilityCache(storage,node.dataset.streamKey);if(entry){streamingData.set(node.dataset.streamKey,entry.value);cached=entry.value;}}requestCinema(node,node.dataset.streamKey);if(cached||node.id==='detail-providers'||node.onCenaAvailability)paintStreaming(node,cached);if(streamingObserved.has(node))continue;streamingObserved.add(node);if(streamingObserver)streamingObserver.observe(node);else requestStreaming(node);}}
 window.CenaStreamingResult=value=>{
  if(value.kind==='titleAliases'){titleAliases.accept(value);return;}
  if(value.kind==='cinema'){
@@ -518,7 +547,7 @@ window.CenaStreamingResult=value=>{
   if(!value.error)cinemaData.set(key,value.date||'');
   for(const node of document.querySelectorAll('#story-availability'))if(node.dataset.streamKey===key)paintStreaming(node,streamingData.get(key));
   return;
- }if(value.kind==='status'){streamingConfigured=Boolean(value.configured);streamingMessage=value.message||(streamingConfigured?'TMDB conectado. Disponibilidade do Brasil.':'Configure sua chave gratuita do TMDB para exibir os serviços no Brasil.');const label=$('#streaming-status');if(label)label.textContent=streamingMessage;for(const node of document.querySelectorAll('#detail-providers,#story-availability'))paintStreaming(node);if(streamingConfigured){streamingData.clear();streamingPending.clear();cinemaData.clear();cinemaPending.clear();for(const node of document.querySelectorAll('[data-stream-key]')){const rect=node.getBoundingClientRect();if(rect.bottom>=-150&&rect.top<=innerHeight+150){requestStreaming(node);requestCinema(node,node.dataset.streamKey);}}}return;}if(value.kind==='provider'){const key=`${value.type}:${value.id}`;streamingPending.delete(key);if(!value.error){streamingData.set(key,value);recoverTmdbPoster(key,value);}for(const node of document.querySelectorAll('[data-stream-key]'))if(node.dataset.streamKey===key)paintStreaming(node,value);}};
+ }if(value.kind==='status'){streamingConfigured=Boolean(value.configured);streamingMessage=value.message||(streamingConfigured?'TMDB conectado. Disponibilidade do Brasil.':'Configure sua chave gratuita do TMDB para exibir os serviços no Brasil.');const label=$('#streaming-status');if(label)label.textContent=streamingMessage;for(const node of document.querySelectorAll('#detail-providers,#story-availability'))paintStreaming(node);if(streamingConfigured){streamingData.clear();streamingPending.clear();streamingFetched.clear();cinemaData.clear();cinemaPending.clear();for(const node of document.querySelectorAll('[data-stream-key]')){const rect=node.getBoundingClientRect();if(rect.bottom>=-150&&rect.top<=innerHeight+150){requestStreaming(node);requestCinema(node,node.dataset.streamKey);}}}return;}if(value.kind==='provider'){const key=`${value.type}:${value.id}`;streamingPending.delete(key);if(!value.error){const previous=readAvailabilityCache(storage,key)?.value;streamingData.set(key,value);streamingFetched.add(key);writeAvailabilityCache(storage,key,value);recoverTmdbPoster(key,value);const savedTitle=items.find(row=>row.id===value.id&&row.type===value.type);const entered=savedTitle?newSubscriptionServices(previous,value,readMyServices(storage)):[];if(entered.length){const node=$('#detail-providers');if(node&&node.dataset.streamKey===key)node.dataset.newServices=JSON.stringify(entered);toast('Entrou num serviço seu: '+entered.join(', ')+' · '+(savedTitle.name||'título da sua lista'));}}for(const node of document.querySelectorAll('[data-stream-key]'))if(node.dataset.streamKey===key)paintStreaming(node,value);}};
 const ratingModels=new Map(),ratingObserved=new WeakSet(),ratingLoading=new WeakSet();
 function scoreMarkup(item){const id=`${item.type}:${item.id}`;ratingModels.set(id,item);const value=ratingsResolver.peek(item);return `<span class="imdb-score ${value!=null?'rated':'unrated'}" data-rating-key="${escape(id)}" data-rating-state="${value===undefined?'pending':value===null?'missing':'ready'}" title="Nota dos usuários do IMDb, de 1 a 10">${imdbLabel(value)}</span>`;}
 const trailerYtIdPattern=/^[A-Za-z0-9_-]{11}$/;
@@ -1314,7 +1343,7 @@ function syncDetailActions(message, pending=false){
   const confirm=$('#remove-confirmation:not([hidden])');
   const status=confirm?.querySelector('[role=status]')||$('#detail-action-status');
   if(status&&message!==undefined)status.textContent=message;
-  for(const control of document.querySelectorAll('#add-title,#mark-status,#remove-title,#confirm-remove,#cancel-remove')){
+  for(const control of document.querySelectorAll('#add-title,#mark-status,#detail-primary,#remove-title,#confirm-remove,#cancel-remove')){
     control.disabled=busy;
   }
   $('#detail-list-actions')?.setAttribute('aria-busy',String(pending));
@@ -1553,7 +1582,7 @@ function mountDirectSend(after,item){
   };
   details.append(button);
  }
- details.append(status);after.after(details);
+ details.append(status);if(after.id==='detail-direct-send')after.append(details);else after.after(details);
 }
 const manualEpisodeKey='cena.manual-episodes.v1';
 let episodeView=null,episodeRequest=0;
@@ -1647,14 +1676,30 @@ function showDetailContent(item, enriched = false, capture = null) {
     <h3>A identificação está correta?</h3><div class="actions"><button class="secondary" id="capture-correct" aria-pressed="${Boolean(capture.confirmed)}">Correto</button><button class="secondary" id="capture-wrong">Errado</button></div>
     <p class="muted" id="capture-verdict" role="status">${capture.remembered ? 'Confirmação guardada neste aparelho.' : capture.confirmed ? 'Identificação confirmada neste resultado.' : ''}</p>
   </section>` : '';
-  const addLabel=saved?.status==='watchlist'?icon('check-line')+' Está na minha lista':icon('bookmark-line')+' Quero assistir';
-  const syncHint='';
-  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${viewingRibbon(item)}<div class="eyebrow">${titleType(item)}</div><h2 id="detail-title">${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><button class="link-button" id="synopsis-cancel" hidden>Manter texto original</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">${icon('play-line')}</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">${icon('external-link-line')}</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ${icon('external-link-line')}</a></div></section>${captureReview}<div id="detail-list-actions"><button class="primary wide" id="add-title">${addLabel}</button></div><p id="detail-action-status" role="status" aria-live="polite"></p>${syncHint}<div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" aria-live="polite"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p><div id="detail-facts">${detailFacts(item)}</div>${saved ? `<div class="status-label">${statusIcon(saved.status)} ${saved.status === 'watched' ? 'Você já assistiu' : 'Na sua lista Quero assistir'}</div>` : ''}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? `<p class="muted">${icon('check-line')} Assistido confirmado no histórico Nuvio.</p>` : ''}${saved?.watchedSource === "Trakt" ? `<p class="muted">${icon('check-line')} Assistido confirmado no histórico Trakt.</p>` : ''}<div class="actions"><button class="secondary" id="rate-title">${icon('star-line')} Avaliar</button><button class="secondary" id="share-title">${icon('share-forward-line')} Criar Story</button>${saved&&item.type!=='series' ? `<button class="secondary" id="mark-status">${saved.status === 'watched' ? icon('restart-line')+' Rever depois' : icon('check-line')+' Já assisti'}</button>` : ''}</div>${saved ? '<button class="link-button" id="remove-title">Remover da lista</button><section class="notice" id="remove-confirmation" hidden><p>Remover este título da sua lista?</p><div class="actions"><button class="secondary" id="cancel-remove">Cancelar</button><button class="danger" id="confirm-remove">Remover título</button></div><p role="status"></p></section>' : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<button class="secondary wide" id="similar-titles">${icon('sparkling-line')} Ver semelhantes</button><div id="similar-panel"></div><section class="detail-section" id="title-feedback"></section><section class="detail-section" id="title-collections"></section><div id="story-editor"></div></div>`;
-  mountDirectSend($('#add-title'),item);
+  // Rodada 3 (tópicos 6+22): primário contextual fixo no rodapé, grade
+  // 2×2, terciários em lista, remover isolado. Status forma+rótulo no topo.
+  const primary=detailPrimaryAction(saved,item);
+  const primaryId=primary.kind==='add'?'add-title':primary.kind==='watched'?'mark-status':'detail-primary';
+  const viewStatus=viewingStatus(item);
+  const pillStatus={green:'watched',purple:'watchlist',orange:'progress'}[viewStatus.color];
+  const statusPill=pillStatus?`<span class="detail-status-pill status-label" data-status="${pillStatus}">${statusIcon(pillStatus,15)} ${escape(viewStatus.label)}</span>`:'';
+  const footerSecondary=saved?.status==='watched'?`<button class="secondary detail-footer-secondary" id="mark-status">${icon('restart-line')} Rever depois</button>`:'';
+  const wasOpen=dialog.open;
+  $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${statusPill}<div class="eyebrow">${titleType(item)}</div><h2 id="detail-title">${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body${wasOpen?'':' detail-cascade'}"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><button class="link-button" id="synopsis-cancel" hidden>Manter texto original</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">${icon('play-line')}</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">${icon('external-link-line')}</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ${icon('external-link-line')}</a></div></section>${captureReview}<div class="detail-action-grid"><button class="secondary" id="rate-title">${icon('star-line')} Avaliar</button><button class="secondary" id="share-title">${icon('share-forward-line')} Criar Story</button><button class="secondary" id="where-watch" aria-expanded="false" aria-controls="detail-providers">${icon('tv-line')} Onde assistir</button><button class="secondary" id="similar-titles">${icon('sparkling-line')} Semelhantes</button></div><div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" data-justwatch="${escape(justWatchSearchUrl(item))}" aria-live="polite" hidden></div><div id="similar-panel"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p>${enriched?'':'<div class="detail-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>'}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<div class="detail-tertiary"><section class="detail-section" id="title-collections"></section><section class="detail-section" id="title-feedback"></section><div class="detail-tertiary-block"><h3>Metadados</h3><div id="detail-facts">${detailFacts(item)}</div><p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? `<p class="muted">${icon('check-line')} Assistido confirmado no histórico Nuvio.</p>` : ''}${saved?.watchedSource === "Trakt" ? `<p class="muted">${icon('check-line')} Assistido confirmado no histórico Trakt.</p>` : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<div id="detail-direct-send"></div></div></div>${saved ? `<div class="detail-remove-zone"><button id="remove-title">${icon('delete-bin-line')} Remover da lista</button><section class="notice" id="remove-confirmation" hidden><p>Remover este título da sua lista?</p><div class="actions"><button class="secondary" id="cancel-remove">Cancelar</button><button class="danger" id="confirm-remove">Remover título</button></div><p role="status"></p></section></div>` : ''}<div id="story-editor"></div></div><div class="detail-footer" id="detail-list-actions"><p class="detail-footer-status" id="detail-action-status" role="status" aria-live="polite"></p>${footerSecondary}<button class="primary" id="${primaryId}">${icon(primary.icon)} ${escape(primary.label)}</button></div>`;
+  mountDirectSend($('#detail-direct-send'),item);
   mountTrailer(item);
-  $('#add-title').onclick = async event => {
-    if(saved?.status !== 'watchlist'){const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item,'watchlist',capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#add-title');return;}
-    syncDetailActions('Este título já está na sua lista.');
+  if($('#add-title'))$('#add-title').onclick = async event => {
+    const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item,'watchlist',capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#mark-status,#detail-primary,#add-title');
+  };
+  if($('#detail-primary'))$('#detail-primary').onclick = async () => {
+    if(primary.kind==='rate'){await story(item);$('#story-rating')?.focus();return;}
+    if(primary.kind==='episodes'){const manager=$('#episode-manager');manager?.scrollIntoView({behavior:'smooth',block:'start'});const summary=manager?.querySelector('summary');if(summary&&!manager.querySelector('details')?.open)summary.click();summary?.focus({preventScroll:true});}
+  };
+  $('#where-watch').onclick = () => {
+    const card=$('#detail-providers'),open=card.hidden;
+    card.hidden=!open;
+    $('#where-watch').setAttribute('aria-expanded',String(open));
+    if(open){wireStreaming();requestStreaming(card);card.scrollIntoView({behavior:'smooth',block:'nearest'});}
   };
   if(capture){
     $('#capture-correct').onclick = event => {
@@ -1680,7 +1725,7 @@ function showDetailContent(item, enriched = false, capture = null) {
       toast('Correspondência descartada.');
     };
   }
-  if ($('#mark-status')) $('#mark-status').onclick = async event => {const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item, saved.status === 'watched' ? 'watchlist' : 'watched', capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#mark-status');};
+  if ($('#mark-status')) $('#mark-status').onclick = async event => {const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item, saved.status === 'watched' ? 'watchlist' : 'watched', capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#detail-primary,#add-title,#mark-status');};
   if ($('#remove-title')) {
     const confirmation=$('#remove-confirmation');
     $('#remove-title').onclick=()=>{confirmation.hidden=false;$('#cancel-remove').focus();};
@@ -1706,7 +1751,7 @@ function showDetailContent(item, enriched = false, capture = null) {
   restoreFocus();
   if (!enriched) getTitleDetails(item).then(details => {
     if ($('#detail').open && detailItem === item) {
-      if(busy||$('#remove-confirmation:not([hidden])')||$('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||$('#detail-content').contains(document.activeElement)&&document.activeElement!==$('#detail-content')) { const status=$('#detail-loading'); if(status) status.textContent=''; mountSynopsis(details); mountTrailer(details); $('#detail-facts').innerHTML=detailFacts(details); detailItem=details; }
+      if(busy||$('#remove-confirmation:not([hidden])')||$('#story-canvas')||$('#similar-panel')?.childNodes.length||$('#episode-manager details[open]')||$('#detail-content').contains(document.activeElement)&&document.activeElement!==$('#detail-content')) { const status=$('#detail-loading'); if(status) status.textContent='';document.querySelector('.detail-skeleton')?.remove(); mountSynopsis(details); mountTrailer(details); $('#detail-facts').innerHTML=detailFacts(details); detailItem=details; }
       else showDetail(details, true, capture);
     }
   }).catch(() => { const status = $('#detail-loading'); if (status && detailItem === item) {status.textContent = 'Não consegui carregar a ficha completa.';mountSynopsis(item);} });
