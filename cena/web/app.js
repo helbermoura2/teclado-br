@@ -1795,7 +1795,7 @@ function localConnection() {
 
 // Render a 9:16 PNG locally. Photo captures never leave the device.
 const story=createStoryEditor({$,escape,storage,getItems:()=>items,native,artworkResolver,persistArtwork,toast,wireStreaming});
-document.querySelectorAll('nav [data-tab]').forEach(button => button.onclick = () => {if(button.dataset.tab===tab&&tab!=='profile'){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return;}setTab(button.dataset.tab);});
+document.querySelectorAll('nav [data-tab]').forEach(button => button.onclick = () => {if(button.dataset.tab===tab&&tab!=='profile'){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return;}if(button.dataset.tab==='profile'){historyDedicated=false;historyMedia='';}setTab(button.dataset.tab);});
 
 $('#profile-shortcut').onclick=()=>setTab('connect');
 $('#search-shortcut').onclick = () => { setTab('library'); $('#query').focus(); };

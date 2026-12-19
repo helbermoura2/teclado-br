@@ -52,3 +52,20 @@ test('Rodada 1: processando no botão e indicador deslizante da nav', async () =
   assert.match(editorial, /nav \.r1-indicator\{[^}]*transition:transform 220ms/);
   assert.match(editorial, /button\[aria-busy="true"\]::before/);
 });
+
+test('Estatísticas na nav sai do histórico dedicado e QA centra toda interação', async () => {
+  const [app, qa] = await Promise.all([
+    web('app.js'),
+    readFile(new URL('../../.github/workflows/cena-browser-qa.yml', import.meta.url), 'utf8'),
+  ]);
+  // Dedicated history hides .profile-sync/.profile-tools; tapping the
+  // Estatísticas nav button must return to the full profile, otherwise
+  // Sincronização e exportação is unreachable until leaving the tab.
+  assert.match(app, /if\(button\.dataset\.tab==='profile'\)\{historyDedicated=false;historyMedia='';\}setTab\(button\.dataset\.tab\)/);
+  // Whole fragile-click class: every QA interaction is centered and waited
+  // fully inside the viewport first; no bare click/fill/select/check remains.
+  assert.match(qa, /def visible\(locator\):/);
+  const bare = qa.split('\n').filter(line =>
+    /\.(click|fill|select_option|check|uncheck)\(/.test(line) && !line.includes('visible('));
+  assert.deepEqual(bare, []);
+});
