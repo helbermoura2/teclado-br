@@ -166,6 +166,8 @@ jobs:
                   native_page.wait_for_function('window.savedStory && window.savedStory.length > 100')
                   import struct
                   png=base64.b64decode(native_page.evaluate('window.savedStory'))
+                  # PNG 1x1 de fixture (mesma fixture usada na linha 64 do QA) para responder às rotas de imagem, sem depender do PNG gerado pelo Story.
+                  fixture_png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWp8AAAAASUVORK5CYII=')
                   assert png[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',png[16:24])==(1080,1920)
                   assert all('/background/' not in url for urls in native_page.evaluate('window.storyArtworkRequests') for url in urls)
                   Path('qa/CENA-Story.png').write_bytes(png)
@@ -221,7 +223,7 @@ jobs:
                   native_page.close()
                   scroll_page=browser.new_page(viewport={'width':412,'height':915})
                   scroll_page.on('pageerror',lambda error:errors.append(str(error)))
-                  scroll_page.route('https://**/*',lambda route:route.fulfill(status=200,content_type='image/png',body=png) if route.request.resource_type=='image' else route.fulfill(status=200,content_type='application/json',body='{}'))
+                  scroll_page.route('https://**/*',lambda route:route.fulfill(status=200,content_type='image/png',body=fixture_png) if route.request.resource_type=='image' else route.fulfill(status=200,content_type='application/json',body='{}'))
                   scroll_page.add_init_script("""
                     localStorage.setItem('cena.connection.v1',JSON.stringify({apiBase:'local'}));
                     localStorage.setItem('cena.local.items.v1',JSON.stringify(Array.from({length:110},(_,i)=>({id:'tt'+(9000000+i),type:'movie',name:'Saved film '+i,status:'watchlist',poster:'https://image.tmdb.org/fixture.jpg'}))));
@@ -259,7 +261,7 @@ jobs:
                           if refresh_mode['value']=='offline':route.abort()
                           else:pending_refresh.append(route)
                           return
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:
                           match=re.search(r'/meta/(movie|series)/(tt[0-9]+)',route.request.url)
                           route.fulfill(status=200,content_type='application/json',body=__import__('json').dumps({'meta':{'id':match.group(2),'type':match.group(1),'name':'Public metadata','genres':['Crime','Drama'],'description':'Ficha técnica de teste','poster':'https://image.tmdb.org/fixture.jpg'}}) if match else '{}')
@@ -334,7 +336,7 @@ jobs:
                   similar_page=browser.new_page(viewport={'width':412,'height':915})
                   similar_page.on('pageerror',lambda error:errors.append(str(error)))
                   def similar_route(route):
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:route.fulfill(status=200,content_type='application/json',body='{}')
                   similar_page.route('https://**/*',similar_route)
                   similar_page.add_init_script("""
@@ -383,7 +385,7 @@ jobs:
                     'tt1745960':{'id':'tt1745960','type':'movie','name':'Top Gun Maverick','genres':['Action'],'description':'A U.S. Navy pilot trains elite pilots for a dangerous mission.','releaseInfo':'2022'}
                   }
                   def presidential_route(route):
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:
                           match=re.search(r'/meta/(movie|series)/(tt[0-9]+)',route.request.url)
                           meta=presidential_data.get(match.group(2)) if match else None
@@ -431,7 +433,7 @@ jobs:
                   continuity_page=browser.new_page(viewport={'width':412,'height':915})
                   continuity_page.on('pageerror',lambda error:errors.append(str(error)))
                   def continuity_route(route):
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:
                           match=re.search(r'/meta/(movie|series)/(tt[0-9]+)',route.request.url)
                           meta=None
@@ -474,7 +476,7 @@ jobs:
                   rating_page=browser.new_page(viewport={'width':412,'height':915})
                   rating_page.on('pageerror',lambda error:errors.append(str(error)))
                   def rating_route(route):
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:
                           match=re.search(r'/meta/(movie|series)/(tt[0-9]+)',route.request.url)
                           meta={'id':match.group(2),'type':match.group(1),'name':'Ficha de teste','poster':'https://image.tmdb.org/fixture.jpg'} if match else None
@@ -503,7 +505,7 @@ jobs:
                   nuvio_page=browser.new_page(viewport={'width':412,'height':915})
                   nuvio_page.on('pageerror',lambda error:errors.append(str(error)))
                   def nuvio_route(route):
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:
                           match=re.search(r'/meta/(movie|series)/(tt[0-9]+)',route.request.url)
                           meta={'id':match.group(2),'type':match.group(1),'name':'Mr. Robot' if match.group(2)=='tt4158110' else 'Ficha do título','imdbRating':'8.5','poster':'https://images.metahub.space/poster/medium/'+match.group(2)+'/img'} if match else None
@@ -546,6 +548,8 @@ jobs:
                   assert nuvio_page.evaluate('document.documentElement.scrollWidth<=innerWidth'), 'No horizontal page overflow'
                   watched=lambda:[{field:item.get(field) for field in ('id','type','status','watchedSource','nuvioWatchedEpisodes','nuvioScope')} for item in nuvio_page.evaluate("JSON.parse(localStorage.getItem('cena.local.items.v1'))")]
                   before=watched()
+                  nuvio_page.locator('#nuvio-home [data-resume-hide="0"]').scroll_into_view_if_needed()
+                  expect(nuvio_page.locator('#nuvio-home [data-resume-hide="0"]')).to_be_visible()
                   nuvio_page.locator('#nuvio-home [data-resume-hide="0"]').click()
                   expect(nuvio_page.locator('#nuvio-home [data-nuvio-title="tt0903747"]')).to_have_count(0)
                   after=watched()
@@ -577,7 +581,7 @@ jobs:
                   history_page=browser.new_page(viewport={'width':412,'height':915})
                   history_page.on('pageerror',lambda error:(errors.append(str(error)),print('HISTORY APP ERROR:',str(error))))
                   def history_route(route):
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:route.fulfill(status=200,content_type='application/json',body='{}')
                   history_page.route('https://**/*',history_route)
                   history_page.add_init_script("""
@@ -616,7 +620,7 @@ jobs:
                   upgrade_page=browser.new_page(viewport={'width':412,'height':915})
                   upgrade_page.on('pageerror',lambda error:errors.append(str(error)))
                   def upgrade_route(route):
-                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=png)
+                      if route.request.resource_type=='image':route.fulfill(status=200,content_type='image/png',body=fixture_png)
                       else:
                           match=re.search(r'/meta/(movie|series)/(tt[0-9]+)',route.request.url)
                           meta={'id':match.group(2),'type':match.group(1),'name':'47 Ronin' if match.group(2)=='tt1335975' else 'Série teste','imdbRating':'8.1','genres':['Action','Fantasy'],'description':'Samurai revenge story. '*50,'poster':'https://image.tmdb.org/fixture.jpg'} if match else None
