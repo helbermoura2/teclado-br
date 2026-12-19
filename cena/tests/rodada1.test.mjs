@@ -148,3 +148,30 @@ test('Upgrade Android deriva a versão de version.json, sem literal velho', asyn
   assert.match(upgrade, /assertEquals\(bundled\.getLong\("code"\), installed\.longVersionCode\)/);
   assert.match(upgrade, /contains\("\/cena-\$version\/"\)/);
 });
+
+test('Script do emulador: nenhum adb sem timeout, diagnóstico nunca congela o job', async () => {
+  // The 0.28.37 publication froze three times at the same point: a test
+  // failed (or the emulator dropped offline), the diagnostics branch ran
+  // 'adb root; adb wait-for-device' with no timeout, and the job hung
+  // ~1h40 printing 'adb: device offline / - waiting for device -'.
+  // Every adb call in the extracted emulator script must be bounded, and
+  // diagnostics must be best-effort (|| true), never a bare wait.
+  const vision = await readFile(
+    new URL('../../.github/workflows/cena-vision-qa.yml', import.meta.url), 'utf8');
+  const script = vision.split('script: |')[1];
+  const adbLines = script.split('\n')
+    .map(line => line.trim())
+    .filter(line => /\badb\b/.test(line) && !line.startsWith('#'));
+  assert.ok(adbLines.length > 0);
+  for (const line of adbLines) {
+    // Every adb invocation on the line is preceded by its own timeout
+    // (the diagnostics line chains two bounded calls with || true).
+    const bare = line.replace(/timeout \d+s adb\b/g, '');
+    assert.ok(!/\badb\b/.test(bare), `adb sem timeout: ${line}`);
+  }
+  assert.ok(!/adb root/.test(script.replace(/#.*$/gm, '')), 'adb root no diagnóstico');
+  assert.ok(!/wait-for-device/.test(script.replace(/#.*$/gm, '')), 'wait-for-device sem teto');
+  // The public build patches 'timeout 420s' to 720s when extracting this
+  // script; keep that literal so the patch keeps applying.
+  assert.match(script, /timeout 420s adb shell am instrument/);
+});
