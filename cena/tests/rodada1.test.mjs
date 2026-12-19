@@ -428,9 +428,10 @@ test('Rodada 2: ícones Remix vendorizados, glifo de ação aposentado', async (
   }
   assert.ok(!index.includes('>×</button>'), 'fechar voltou a ser glifo ×');
   // Status sempre forma + rótulo: chips da lista e selo do detalhe.
-  assert.match(app, /statusIcon\('watchlist'\)/);
-  assert.match(app, /statusIcon\('watched'\)/);
-  assert.match(app, /statusIcon\('progress'\)/);
+  // 0.28.43: chips gerados do mapa de status, forma + rótulo + contagem.
+  assert.match(app, /\['watchlist','Quero assistir'\],\['watched','Já assisti'\],\['progress','Em andamento'\]/);
+  assert.match(app, /statusIcon\(value\)/);
+  assert.match(app, /chip-count/);
   // Rodada 3: o selo do detalhe virou pílula de status no topo da ficha.
   assert.match(app, /detail-status-pill status-label/);
   assert.match(app, /statusIcon\(pillStatus,15\)/);
@@ -534,4 +535,25 @@ test('Ficha: primário contextual fixo, grade 2×2, terciários, remover isolado
   assert.match(app, /Só nos meus serviços/);
   assert.match(app, /writeAvailabilityCache/);
   assert.match(app, /newSubscriptionServices/);
+});
+
+// ---- Estados completos (0.28.43): tópicos 7+11 aprovados pelo Helber ----
+
+test('Estados: toast Desfazer, vazio por status, confirmação só no irreversível', async () => {
+  const [states, css, index, app] = await Promise.all([
+    web('states.js'), web('states.css'), web('index.html'), web('app.js')]);
+  assert.ok(index.indexOf('detail.css') > -1 &&
+    index.indexOf('detail.css') < index.indexOf('states.css'),
+    'states.css fora da ordem de carga');
+  for (const marker of ['toast-undo', 'toast-bar', 'empty-state', 'chip-count', 'prefers-reduced-motion']) {
+    assert.ok(css.includes(marker), `states.css sem ${marker}`);
+  }
+  assert.match(states, /TOAST_UNDO_MS = 6000/);
+  assert.match(states, /SKELETON_TIMEOUT_MS = 8000/);
+  // Remover é reversível: sem confirmação, com Desfazer restaurando sync.
+  assert.ok(!app.includes('remove-confirmation'), 'confirmação de remoção voltou');
+  assert.match(app, /toast\(`“\$\{previous\.name/);
+  assert.match(app, /emptyState\(filter\)/);
+  assert.match(app, /irreversibleConfirmText/);
+  assert.match(app, /librarySavedLabel/);
 });

@@ -57,16 +57,17 @@ with tempfile.TemporaryDirectory(prefix='cena-recovery-') as directory:
             expect(page.locator('#mark-status')).to_contain_text('Já assisti')
             expect(page.locator('.status-label')).to_contain_text('Quero assistir')
             expect(page.locator('#detail-action-status')).to_contain_text('Adicionado à sua lista')
+            # Reversível não confirma (0.28.43): remove na hora, toast
+            # escuro oferece Desfazer e restaura o título na lista.
             page.locator('#remove-title').click()
-            expect(page.locator('#remove-confirmation')).to_be_visible()
-            page.locator('#cancel-remove').click()
-            assert state['removals'] == 0
-            page.locator('#remove-title').click()
-            page.locator('#confirm-remove').click()
             expect(page.locator('#detail')).not_to_be_visible()
             assert state['removals'] == 1
+            expect(page.locator('#toast .toast-undo')).to_be_visible()
+            page.locator('#toast .toast-undo').click()
+            expect(page.locator('#toast')).to_contain_text('restaurado')
+            assert state['items'] and state['items'][0]['id'] == 'tt1335975'
             browser.close()
-        print('Falha ao carregar, recuperação, salvamento e confirmação de remoção verificados.')
+        print('Falha ao carregar, recuperação, salvamento, remoção direta e Desfazer verificados.')
     finally:
         server.terminate()
         server.wait()

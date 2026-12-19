@@ -61,6 +61,12 @@ with ZipFile(apk) as archive:
     assert 'detail.css' in index and index.index('home.css') < index.index('detail.css')
     assert 'detail-footer' in archive.read('assets/detail.css').decode()
     assert 'justwatch.com/br/busca' in archive.read('assets/availability.js').decode()
+    # Estados completos (0.28.43): camada embarcada e ligada no index.
+    assert 'assets/states.css' in archive.namelist()
+    assert 'states.css' in index and index.index('detail.css') < index.index('states.css')
+    assert 'toast-undo' in archive.read('assets/states.css').decode()
+    assert 'assets/states.js' in archive.namelist()
+    assert 'TOAST_UNDO_MS' in archive.read('assets/states.js').decode()
     identification = archive.read('assets/identify-cover.js').decode()
     assert 'compareCovers' in app and 'coverInput(result)' in app
     assert 'result.title' in identification and 'result.phrases' in identification
