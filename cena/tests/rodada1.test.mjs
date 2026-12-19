@@ -65,6 +65,13 @@ test('Estatísticas na nav sai do histórico dedicado e QA centra toda interaç�
   // Whole fragile-click class: every QA interaction is centered and waited
   // fully inside the viewport first; no bare click/fill/select/check remains.
   assert.match(qa, /def visible\(locator\):/);
+  // Run 50488269295: scrolling once and then polling passively timed out on a
+  // 48px target at top=920 (viewport 915) after an async re-render pushed it
+  // below the fold. The helper must re-scroll on every poll and accept only
+  // when the click point hit-tests to the element itself.
+  assert.match(qa, /el\.scrollIntoView\(\{block:'center', inline:'nearest'\}\)/);
+  assert.match(qa, /hitSelf: !!hit && \(hit===el \|\| el\.contains\(hit\)\)/);
+  assert.match(qa, /raise TimeoutError\(f'visible timeout: \{info\}'\)/);
   const bare = qa.split('\n').filter(line =>
     /\.(click|fill|select_option|check|uncheck)\(/.test(line) && !line.includes('visible('));
   assert.deepEqual(bare, []);
