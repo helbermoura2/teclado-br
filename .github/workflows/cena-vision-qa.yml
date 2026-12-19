@@ -77,30 +77,31 @@ jobs:
           arch: x86_64
           target: google_apis
           emulator-boot-timeout: 180
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 4096 -partition-size 4096
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 4096 -partition-size 8192
           disable-animations: true
           working-directory: cena/android
           script: |
-            adb install -r /tmp/cena-previous/CENA-0.7.2.apk
-            adb shell run-as app.cena.mobile mkdir -p files
-            adb shell "run-as app.cena.mobile sh -c 'echo update > files/legacy-update-marker.txt'"
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            timeout 180s adb install -r /tmp/cena-previous/CENA-0.7.2.apk
+            timeout 60s adb shell run-as app.cena.mobile mkdir -p files
+            timeout 60s adb shell "run-as app.cena.mobile sh -c 'echo update > files/legacy-update-marker.txt'"
+            timeout 300s adb install -r app/build/outputs/apk/debug/app-debug.apk
+            timeout 180s adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             mkdir -p ../qa
-            adb push /tmp/cena-smoke.gguf /data/local/tmp/cena-smoke.gguf
-            adb shell run-as app.cena.mobile.test mkdir -p files
-            adb shell run-as app.cena.mobile.test cp /data/local/tmp/cena-smoke.gguf files/smoke.gguf
-            adb shell run-as app.cena.mobile.test chmod 600 files/smoke.gguf
-            adb shell content call --uri content://app.cena.mobile.test.model/model --method grant
-            adb shell content query --uri content://app.cena.mobile.test.model/model
-            timeout 420s adb shell am instrument -w -r -e class app.cena.AssetsUpgradeTest,app.cena.StoryExportTest,app.cena.StoryArtworkTest,app.cena.TraktRepositoryTest,app.cena.StremioRepositoryTest,app.cena.SeriesRepositoryTest,app.cena.CoverRecognitionTest,app.cena.CapturePreviewTest,app.cena.VisualModelTest,app.cena.LocalAiTest,app.cena.NuvioRepositoryTest,app.cena.WatchHistoryTest,app.cena.AppDataStoreTest,app.cena.UpdatePolicyTest,app.cena.StreamingPolicyTest app.cena.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/cena-instrumentation.txt
-            adb shell dumpsys activity lastanr > ../qa/native-last-anr.txt
-            if ! grep -F 'OK (39 tests)' /tmp/cena-instrumentation.txt > /dev/null; then adb logcat -d -s AndroidRuntime:E; adb root; adb wait-for-device; adb shell 'cat /data/anr/*' > ../qa/native-anr-traces.txt; fi
+            timeout 300s adb push /tmp/cena-smoke.gguf /data/local/tmp/cena-smoke.gguf
+            timeout 60s adb shell run-as app.cena.mobile.test mkdir -p files
+            timeout 300s adb shell run-as app.cena.mobile.test cp /data/local/tmp/cena-smoke.gguf files/smoke.gguf
+            timeout 60s adb shell rm /data/local/tmp/cena-smoke.gguf
+            timeout 60s adb shell run-as app.cena.mobile.test chmod 600 files/smoke.gguf
+            timeout 60s adb shell content call --uri content://app.cena.mobile.test.model/model --method grant
+            timeout 60s adb shell content query --uri content://app.cena.mobile.test.model/model
+            timeout 420s adb shell am instrument -w -r -e class app.cena.AssetsUpgradeTest,app.cena.StoryExportTest,app.cena.StoryArtworkTest,app.cena.TraktRepositoryTest,app.cena.StremioRepositoryTest,app.cena.SeriesRepositoryTest,app.cena.CoverRecognitionTest,app.cena.CapturePreviewTest,app.cena.VisualModelTest,app.cena.LocalAiTest,app.cena.NuvioRepositoryTest,app.cena.WatchHistoryTest,app.cena.AppDataStoreTest,app.cena.UpdatePolicyTest,app.cena.StreamingPolicyTest app.cena.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/cena-instrumentation.txt || true
+            timeout 30s adb shell dumpsys activity lastanr > ../qa/native-last-anr.txt || true
+            if ! grep -F 'OK (39 tests)' /tmp/cena-instrumentation.txt > /dev/null; then timeout 30s adb logcat -d -s AndroidRuntime:E || true; timeout 30s adb shell 'cat /data/anr/*' > ../qa/native-anr-traces.txt || true; fi
             grep -F 'OK (39 tests)' /tmp/cena-instrumentation.txt
-            adb shell run-as app.cena.mobile cat files/legacy-update-marker.txt | grep -x update
+            timeout 60s adb shell run-as app.cena.mobile cat files/legacy-update-marker.txt | grep -x update
             mkdir -p ../qa
-            adb exec-out run-as app.cena.mobile cat files/native-ocr.json > ../qa/native-ocr.json
-            adb exec-out run-as app.cena.mobile cat files/story-with-poster.png > ../qa/story-with-poster.png
+            timeout 60s adb exec-out run-as app.cena.mobile cat files/native-ocr.json > ../qa/native-ocr.json
+            timeout 60s adb exec-out run-as app.cena.mobile cat files/story-with-poster.png > ../qa/story-with-poster.png
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
