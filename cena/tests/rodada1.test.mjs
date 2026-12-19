@@ -104,3 +104,17 @@ test('Contrato de extração do build: local-model é do vision QA, mobile-searc
   }
   assert.ok(count > 0);
 });
+
+
+test('Logo animado: loop no cabeçalho e na Home, still só em reduced-motion', async () => {
+  const [app, index] = await Promise.all([web('app.js'), web('index.html')]);
+  // 0.28.36 shipped the header as a bare brand-still.webp and gated the
+  // Home emblem loop behind min-width:700px, so on a phone the logo was
+  // static. The 0.28.35 contract: animated loop by default, still only
+  // when the device asks for reduced motion.
+  const picture = /<picture><source media="\(prefers-reduced-motion: reduce\)" srcset="brand-still\.webp"><source type="image\/webp" srcset="brand-loop\.webp"><img src="brand-mark\.png" alt=""><\/picture>/;
+  assert.match(index, picture);
+  assert.match(app, picture);
+  assert.ok(!index.includes('<img src="brand-still.webp"'));
+  assert.ok(!app.includes('min-width: 700px'));
+});
