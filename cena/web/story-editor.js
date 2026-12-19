@@ -1,3 +1,4 @@
+import {icon} from './icons.js';
 import {renderStory,parseStoryRating,constrainStoryLogo,storyCaptionLimit} from './story-layout.js';
 import {storyMetadata} from './story-metadata.js';
 import {storyAvailability} from './availability.js';
@@ -109,7 +110,7 @@ return async function story(item) {
   without.onclick=async()=>{try{await Promise.all([brandAssets,mistAsset]);status.dataset.state='title-only';status.textContent='Você escolheu compartilhar apenas o título.';without.hidden=true;enable();}catch(error){status.dataset.state='error';status.textContent=error.message;}};
   Promise.all([document.fonts?.load('800 88px "Playfair Display"'),document.fonts?.load('800 62px Manrope'),document.fonts?.load('400 33px Manrope')]).then(()=>{if(canvas.isConnected)draw();}).catch(()=>{});
   prepare();
-  const busyStory=(button,label)=>{const original=button.innerHTML;button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML=`<span>${label}</span>`;return ok=>{button.removeAttribute('aria-busy');button.innerHTML=ok?'<span>✓ Pronto</span>':original;setTimeout(()=>{if(button.isConnected){button.innerHTML=original;button.disabled=false;}},900);};};
+  const busyStory=(button,label)=>{const original=button.innerHTML;button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML=`<span>${label}</span>`;return ok=>{button.removeAttribute('aria-busy');button.innerHTML=ok?`<span>${icon('check-line')} Pronto</span>`:original;setTimeout(()=>{if(button.isConnected){button.innerHTML=original;button.disabled=false;}},900);};};
   $('#save-story').onclick = () => {
     if(save.disabled)return;
     const doneBusy=busyStory(save,'Gerando imagem…');

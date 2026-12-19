@@ -4,7 +4,7 @@ Protótipo Android para fotografar capas ou importar prints, identificar filmes 
 
 ## Instalar pelo celular
 
-O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.38 requer Android 8 ou superior.
+O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.39 requer Android 8 ou superior.
 
 Instale sobre a edição oficial para manter os dados. Se usa uma edição antiga instalada em paralelo, exporte um backup, restaure-o na edição oficial e confira seus dados antes de desinstalar a antiga. Cada edição tem seus próprios dados.
 
@@ -16,6 +16,7 @@ Instale sobre a edição oficial para manter os dados. Se usa uma edição antig
 - **Estatísticas** usa os dados disponíveis da fonte selecionada. A cobertura pode variar conforme o histórico importado.
 - **Stories** gera cards em PNG para compartilhar.
 - **Rodada 1 (0.28.36):** primário lavanda único, alvos de toque de 44px, piso tipográfico de 11px, processando dentro do botão, skeleton de grade com shimmer e indicador deslizante da navegação inferior.
+- **Premium VIP, Rodada 2 (0.28.39):** sistema visual fechado — tokens oklch num `:root` só (`web/tokens.css`), escala tipográfica com piso de 11px sem escape e ícones Remix line v4.8.0 vendorizados no lugar dos glifos de fonte, com status sempre forma + rótulo. Detalhes em [docs/CENA-0.28.39.md](docs/CENA-0.28.39.md).
 - **Premium VIP, leva 1 (0.28.38):** resíduo da Rodada 1 corrigido (Conexões do cabeçalho em pílula, retry do Descobrir com alvo de 44px, piso de 11px sem escape nas Estatísticas), APK release assinado com shrink ligado por padrão, atualização com progresso e retomada (`Range`/ETag, verificações mantidas), logo animado pausando fora de tela e CSP com `form-action 'self'`. Detalhes em [docs/CENA-0.28.38.md](docs/CENA-0.28.38.md).
 
 ## Validar uma mudança

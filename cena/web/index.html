@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#000000"><meta name="description" content="CENA: fotografe uma capa e organize sua próxima sessão.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://image.tmdb.org https://upload.wikimedia.org https://images.metahub.space https://m.media-amazon.com; connect-src 'self' http: https:; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'self'">
   <title>CENA · Seu próximo play</title>
-  <link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="editorial.css">
+  <link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="editorial.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -23,7 +23,7 @@
       <button data-tab="profile" aria-label="Estatísticas"><span aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9M10 20V4h4v16M16 20v-13h4v13"/></svg></span>Estatísticas</button>
     </nav>
   </div>
-  <dialog id="detail" aria-labelledby="detail-title"><button class="close" aria-label="Fechar">×</button><div id="detail-content"></div></dialog>
+  <dialog id="detail" aria-labelledby="detail-title"><button class="close" aria-label="Fechar"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M11.9997 10.5865L16.9495 5.63672L18.3637 7.05093L13.4139 12.0007L18.3637 16.9504L16.9495 18.3646L11.9997 13.4149L7.04996 18.3646L5.63574 16.9504L10.5855 12.0007L5.63574 7.05093L7.04996 5.63672L11.9997 10.5865Z"/></svg></button><div id="detail-content"></div></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <input id="photo-input" type="file" accept="image/*" capture="environment" hidden>
 </body>

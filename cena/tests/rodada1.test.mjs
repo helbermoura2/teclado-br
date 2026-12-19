@@ -22,7 +22,7 @@ test('Ocultar de Continuar assistindo não apaga poster nem dados assistidos', a
 test('Rodada 1: primário lavanda único, sem a geração reprovada', async () => {
   const [styles, editorial] = await Promise.all([web('styles.css'), web('editorial.css')]);
   assert.ok(!styles.includes('#a35aff') && !styles.includes('#7836ed'));
-  assert.match(editorial, /\.primary\{min-height:52px;color:var\(--on-primary\);background:linear-gradient\(130deg,var\(--violet-200\),#c9a6f5\)/);
+  assert.match(editorial, /\.primary\{min-height:52px;color:var\(--on-primary\);background:linear-gradient\(130deg,var\(--violet-200\),var\(--primary-end\)\)/);
 });
 
 test('Rodada 1: alvos de 44px e piso tipográfico de 11px', async () => {
@@ -30,7 +30,8 @@ test('Rodada 1: alvos de 44px e piso tipográfico de 11px', async () => {
   assert.match(editorial, /\.chip\{min-height:44px/);
   assert.match(editorial, /dialog \.close\{width:44px;height:44px\}/);
   assert.match(editorial, /nav button,nav \.camera-nav small\{font-size:var\(--fs-floor\)\}/);
-  assert.match(editorial, /--fs-floor:11px/);
+  const tokens = await web('tokens.css');
+  assert.match(tokens, /--fs-floor:\s*11px/);
   // Scroll-into-view keeps cards clear of the fixed bottom nav.
   assert.match(editorial, /\.resume-card,\.poster-card,main section\[id\]\{scroll-margin-block:16px 112px\}/);
 });
@@ -217,7 +218,9 @@ function declaration(body, property) {
 
 function pxValue(value) {
   if (!value) return null;
-  if (/var\(\s*--fs-floor\s*\)/.test(value)) return 11;
+  const scale = { '--fs-floor': 11, '--fs-meta': 12.5, '--fs-ui': 14, '--fs-body': 15, '--fs-h': 18, '--fs-title': 24, '--fs-display': 34 };
+  const token = value.match(/var\(\s*(--fs-[a-z]+)\s*\)/)?.[1];
+  if (token && token in scale) return scale[token];
   const match = value.match(/([\d.]+)px/);
   return match ? Number(match[1]) : null;
 }
@@ -358,4 +361,78 @@ test('Premium VIP 16: atualização com progresso, retomada Range e ETag', async
   assert.match(update, /progress/i);
   assert.match(update, /If-None-Match/);
   assert.match(update, /ETag/i);
+});
+
+// ---- Premium VIP Rodada 2 (0.28.39): tópicos 2/3/4 da auditoria ----
+
+test('Rodada 2: tokens oklch num :root só, aliases legados vivos', async () => {
+  const [tokens, styles, editorial, index] = await Promise.all([
+    web('tokens.css'), web('styles.css'), web('editorial.css'), web('index.html')]);
+  // Rampa fechada do plano §2.1 em oklch, com fallback hex declarado antes.
+  for (const token of ['--bg-0', '--surface-1', '--surface-2', '--surface-3',
+    '--text-1', '--text-2', '--text-3', '--violet-200', '--violet-400',
+    '--violet-600', '--on-primary', '--rating-gold', '--status-want',
+    '--status-watched', '--status-progress', '--danger', '--info']) {
+    assert.match(tokens, new RegExp(`${token}:`), `token ${token} ausente`);
+  }
+  assert.ok((tokens.match(/oklch\(/g) || []).length >= 15, 'rampa sem oklch de verdade');
+  // Um :root só: definição de token fora de tokens.css não volta. Seletores
+  // ":root :focus-visible" são regra, não definição — não contam.
+  for (const [name, sheet] of [['styles.css', styles], ['editorial.css', editorial]]) {
+    assert.ok(!/:root\s*\{/.test(sheet.replace(/\/\*[\s\S]*?\*\//g, '')),
+      `${name} voltou a definir :root`);
+  }
+  // tokens.css carrega antes das camadas que consomem os tokens.
+  assert.ok(index.indexOf('tokens.css') > -1 &&
+    index.indexOf('tokens.css') < index.indexOf('styles.css'),
+    'tokens.css fora da ordem de carga');
+});
+
+test('Rodada 2: escala tipográfica fechada, piso de 11px sem escape', async () => {
+  const [tokens, styles, editorial] = await Promise.all([
+    web('tokens.css'), web('styles.css'), web('editorial.css')]);
+  for (const [token, px] of [['--fs-display', 34], ['--fs-title', 24],
+    ['--fs-h', 18], ['--fs-body', 15], ['--fs-ui', 14], ['--fs-meta', 12.5],
+    ['--fs-floor', 11]]) {
+    assert.match(tokens, new RegExp(`${token}:\\s*${px}px`), `${token} fora da escala`);
+  }
+  // Nenhum font-size de informação abaixo do piso, em nenhuma camada —
+  // nem na forma longa nem no shorthand font:.
+  for (const [name, sheet] of [['styles.css', styles], ['editorial.css', editorial]]) {
+    const clean = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const match of clean.matchAll(/font-size:\s*([\d.]+)px/g)) {
+      assert.ok(Number(match[1]) >= 11, `${name}: font-size ${match[1]}px abaixo do piso`);
+    }
+    for (const match of clean.matchAll(/font:(?:\d+\s+)?([\d.]+)px/g)) {
+      assert.ok(Number(match[1]) >= 11, `${name}: font shorthand ${match[1]}px abaixo do piso`);
+    }
+  }
+  assert.match(editorial, /font-variant-numeric:\s*tabular-nums/);
+});
+
+test('Rodada 2: ícones Remix vendorizados, glifo de ação aposentado', async () => {
+  const [icons, app, view, index, license] = await Promise.all([
+    web('icons.js'), web('app.js'), web('view-components.js'),
+    web('index.html'), web('icons/LICENSE-remixicon.txt')]);
+  assert.match(icons, /Remix Icon v4\.8\.0/);
+  assert.match(license, /Apache License/);
+  for (const name of ['check-line', 'bookmark-line', 'time-line', 'star-line',
+    'heart-line', 'arrow-left-line', 'close-line', 'search-line', 'play-line',
+    'sparkling-line', 'share-forward-line', 'restart-line', 'film-line']) {
+    assert.ok(icons.includes(`"${name}"`), `ícone ${name} fora do subset`);
+  }
+  // Glifo de ação não volta para a UI (prosa com → e a arte do Story ficam).
+  for (const glyph of ['✧', '✦', '←', '♥', '♡', '☆', '↗', '›', '▶', '↺', '⌕', '▤']) {
+    assert.ok(!app.includes(glyph), `glifo ${glyph} voltou ao app.js`);
+    assert.ok(!view.includes(glyph), `glifo ${glyph} voltou ao view-components.js`);
+  }
+  assert.ok(!index.includes('>×</button>'), 'fechar voltou a ser glifo ×');
+  // Status sempre forma + rótulo: chips da lista e selo do detalhe.
+  assert.match(app, /statusIcon\('watchlist'\)/);
+  assert.match(app, /statusIcon\('watched'\)/);
+  assert.match(app, /statusIcon\('progress'\)/);
+  assert.match(app, /statusIcon\(saved\.status\)/);
+  assert.match(icons, /watchlist: 'bookmark-line'/);
+  assert.match(icons, /watched: 'check-line'/);
+  assert.match(icons, /progress: 'time-line'/);
 });

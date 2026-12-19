@@ -43,6 +43,14 @@ with ZipFile(apk) as archive:
     assert '<h1>Descubra pelo <span>olhar.</span></h1>' in app and 'id="pick-image"' in app
     assert 'scan-ai-preferences' in app and 'camera-ai-auto' in app, 'Gemini settings must be available in CENA Vision'
     assert 'assets/editorial.css' in archive.namelist()
+    # Rodada 2 (0.28.39): sistema visual fechado embarcado — tokens oklch
+    # num :root só e subset Remix vendorizado com licença, sem CDN.
+    assert 'assets/tokens.css' in archive.namelist()
+    assert 'oklch(' in archive.read('assets/tokens.css').decode()
+    assert 'tokens.css' in index and index.index('tokens.css') < index.index('styles.css')
+    assert 'assets/icons.js' in archive.namelist()
+    assert 'Remix Icon v4.8.0' in archive.read('assets/icons.js').decode()
+    assert 'Apache License' in archive.read('assets/icons/LICENSE-remixicon.txt').decode()
     assert 'CENA Vision' in archive.read('assets/editorial.css').decode(), 'The new design must be included in the signed APK'
     identification = archive.read('assets/identify-cover.js').decode()
     assert 'compareCovers' in app and 'coverInput(result)' in app

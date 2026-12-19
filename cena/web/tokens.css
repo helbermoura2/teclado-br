@@ -1,0 +1,122 @@
+/* CENA IA — sistema visual fechado (Rodada 2, tópicos 2/3/4 da auditoria
+   premium VIP; plano cena-ia §2/§3, demo aprovada pelo Helber em
+   2026-12-19). Um :root só: rampa oklch a partir da identidade atual
+   (matiz ~300°), hex sRGB como fallback, escala tipográfica fechada com
+   piso de 11px, raios/espaçamento/movimento em token. Token entra tela a
+   tela apagando o hex avulso dela; os aliases legados (--bg, --panel…)
+   apontam para a rampa para as telas ainda não migradas não quebrarem. */
+:root {
+  color-scheme: dark;
+
+  /* Superfícies */
+  --bg-0: #000000;
+  --bg-0: oklch(0% 0 0);
+  --bg-1: #0b0a10;
+  --bg-1: oklch(13% 0.015 300);
+  --surface-1: #14121c;
+  --surface-1: oklch(17% 0.02 300);
+  --surface-2: #1c1828;
+  --surface-2: oklch(21% 0.03 300);
+  --surface-3: #262035;
+  --surface-3: oklch(26% 0.04 300);
+  --line: #ffffff12;
+  --line-strong: #ffffff38;
+
+  /* Texto */
+  --text-1: #f6f2fc;
+  --text-1: oklch(96% 0.01 300);
+  --text-2: #cfc6de;
+  --text-2: oklch(84% 0.03 300);
+  --text-3: #a79db8;
+  --text-3: oklch(71% 0.04 300);
+  --secondary-text: #b8aec6;
+
+  /* Violeta da casa */
+  --violet-200: #e4ccff;
+  --violet-200: oklch(89% 0.05 300);
+  --violet-300: #d8c2ff;
+  --violet-300: oklch(84% 0.07 300);
+  --violet-400: #c4a1ff;
+  --violet-400: oklch(76% 0.11 300);
+  --violet-500: #a678f5;
+  --violet-500: oklch(68% 0.14 300);
+  --violet-600: #7c3aed;
+  --violet-600: oklch(55% 0.19 300);
+  --on-primary: #241233;
+  --on-primary: oklch(20% 0.05 300);
+  --primary-end: #c9a6f5;
+
+  /* Nota e status — status nunca só por cor: forma + rótulo (§3) */
+  --rating-gold: #e8c476;
+  --rating-gold: oklch(83% 0.09 85);
+  --status-want: var(--violet-400);
+  --status-watched: #7ed3a6;
+  --status-watched: oklch(80% 0.1 160);
+  --status-watched-bg: #0e241a;
+  --status-progress: #f2c879;
+  --status-progress: oklch(83% 0.09 80);
+  --danger: #ff9eb5;
+  --danger: oklch(78% 0.1 10);
+  --danger-bg: #3a1e2a;
+  --success: var(--status-watched);
+  --info: #8fd0ff;
+  --info: oklch(82% 0.07 230);
+  --info-bg: #12242e;
+
+  /* Tipografia — escala fechada, piso absoluto de informação 11px */
+  --heading-font: 'Playfair Display', Georgia, serif;
+  --fs-display: 34px;
+  --fs-title: 24px;
+  --fs-h: 18px;
+  --fs-body: 15px;
+  --fs-ui: 14px;
+  --fs-meta: 12.5px;
+  --fs-floor: 11px;
+
+  /* Raios, espaçamento, alvo, movimento */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-full: 999px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --tap-target: 44px;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 340ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --focus-ring: #e0caff;
+  --screen-gutter: clamp(15px, 4.8vw, 34px);
+  --screen-gutter-left: max(var(--screen-gutter), env(safe-area-inset-left));
+
+  /* Aliases legados — telas ainda não migradas leem daqui */
+  --bg: var(--bg-0);
+  --panel: #121319;
+  --muted: #a5a6b6;
+  --purple: #9959ff;
+  --cena-violet: #cbb3ff;
+  --cena-mist: #b9b8c8;
+  --accent: #c8a5ff;
+  --surface: linear-gradient(145deg, #ffffff05, #ffffff01), #111218;
+  --surface-panel: #191520;
+  --surface-border: #a98ccd35;
+  --radius-sm: 12px;
+  --radius: 20px;
+  --radius-lg: 28px;
+  --radius-control: 12px;
+  --radius-panel: 18px;
+}
+
+@media (forced-colors: active) {
+  :root { --focus-ring: Highlight; }
+}
+
+@media (prefers-contrast: more) {
+  :root { --secondary-text: #ede5f7; }
+}
