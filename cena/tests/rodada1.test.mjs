@@ -5,6 +5,20 @@ import { skeletonGrid } from '../web/view-components.js';
 
 const web = name => readFile(new URL(`../web/${name}`, import.meta.url), 'utf8');
 
+test('Ocultar de Continuar assistindo não apaga poster nem dados assistidos', async () => {
+  const [app, qa] = await Promise.all([
+    web('app.js'),
+    readFile(new URL('../../.github/workflows/cena-browser-qa.yml', import.meta.url), 'utf8'),
+  ]);
+  // Transient artwork errors persist nothing; only verified artwork replaces a poster.
+  assert.match(app, /function persistArtwork\(item, url\) \{\n(?:.*\n)*?\s*if\(!url\|\|!titleArtwork\(item,url\)\)return;/);
+  assert.ok(!app.includes("persistArtwork(item,'');item.poster='';"));
+  // Browser QA is hermetic (no real image network) and asserts the watched
+  // projection, so legitimate background poster enrichment cannot race it.
+  assert.ok(!qa.includes('route.continue_()'));
+  assert.match(qa, /Hiding must not change watched data: before=/);
+});
+
 test('Rodada 1: primário lavanda único, sem a geração reprovada', async () => {
   const [styles, editorial] = await Promise.all([web('styles.css'), web('editorial.css')]);
   assert.ok(!styles.includes('#a35aff') && !styles.includes('#7836ed'));

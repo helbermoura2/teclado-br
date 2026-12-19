@@ -652,7 +652,9 @@ const artworkModels = new Map();
 const artworkObserved = new WeakSet();
 const artworkLoading = new WeakSet();
 function persistArtwork(item, url) {
-  if(url&&!titleArtwork(item,url))return;
+  // A transient image error must never erase a saved poster (or watched data):
+  // only a verified replacement artwork is persisted.
+  if(!url||!titleArtwork(item,url))return;
   if(apiBase==='local') {
     const saved=items.find(row=>row.id===item.id && row.type===item.type);
     if(saved && saved.poster!==url) { saved.poster=url; try {storage.setItem('cena.local.items.v1',JSON.stringify(items));}catch{} }
@@ -847,7 +849,7 @@ function wireImages() {
   for(const element of document.querySelectorAll('.poster-art[data-artwork-key]')) {
     if(artworkObserved.has(element))continue;artworkObserved.add(element);
     const image=element.querySelector(':scope > img');
-    if(image){element.dataset.artworkState='ready';image.onerror=()=>{image.remove();element.dataset.artworkState='missing';const item=artworkModels.get(element.dataset.artworkKey);if(item){delete artworkResolver.cache[artworkResolver.key(item)];persistArtwork(item,'');item.poster='';}hydrateArtwork(element);};continue;}
+    if(image){element.dataset.artworkState='ready';image.onerror=()=>{image.remove();element.dataset.artworkState='missing';const item=artworkModels.get(element.dataset.artworkKey);if(item){delete artworkResolver.cache[artworkResolver.key(item)];persistArtwork(item,'');}hydrateArtwork(element);};continue;}
     if(artworkObserver)artworkObserver.observe(element);else hydrateArtwork(element);
   }
 }
