@@ -28,34 +28,24 @@ jobs:
           from pathlib import Path
           from playwright.sync_api import sync_playwright, expect
           def visible(locator):
-              rect_js = "el => {const r = el.getBoundingClientRect(); return {rect: {top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height}, scrollY: window.scrollY, inner: {width: window.innerWidth, height: window.innerHeight}};}"
-              try:
-                  locator.wait_for(state='visible', timeout=30000)
-                  locator.evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest'})")
-              except Exception:
-                  try:
-                      info = locator.evaluate(rect_js)
-                  except Exception:
-                      info = None
-                  print('visible timeout:', info)
-                  raise
+              probe_js = "el => { el.scrollIntoView({block:'center',inline:'nearest'}); const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2; const cy = r.top + r.height / 2; const centerIn = cx >= 0 && cx < window.innerWidth && cy >= 0 && cy < window.innerHeight; const hit = centerIn ? document.elementFromPoint(cx, cy) : null; const hitSelf = !!hit && (hit === el || el.contains(hit)); return {rect: {top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height}, scrollY: window.scrollY, inner: {width: window.innerWidth, height: window.innerHeight}, centerIn, hitSelf, docH: document.documentElement.scrollHeight}; }"
               deadline = time.monotonic() + 30
               info = None
               while True:
+                  fresh = None
                   try:
-                      info = locator.evaluate(rect_js)
-                  except Exception:
-                      if time.monotonic() >= deadline:
-                          print('visible timeout:', info)
+                      if locator.count():
+                          fresh = locator.evaluate(probe_js, timeout=1000)
+                  except Exception as exc:
+                      if 'strict mode' in str(exc):
                           raise
-                  else:
-                      rect = info['rect']
-                      inner = info['inner']
-                      if rect['top'] >= 0 and rect['left'] >= 0 and rect['bottom'] <= inner['height'] and rect['right'] <= inner['width']:
+                  if fresh is not None:
+                      info = fresh
+                      if info['centerIn'] and info['hitSelf']:
                           return locator
-                      if time.monotonic() >= deadline:
-                          print(f"visible timeout: rect={rect} scrollY={info['scrollY']} inner={inner}")
-                          raise TimeoutError(f"visible timeout: rect={rect} scrollY={info['scrollY']} inner={inner}")
+                  if time.monotonic() >= deadline:
+                      diag = info or {}
+                      raise TimeoutError(f"visible timeout: rect={diag.get('rect')} scrollY={diag.get('scrollY')} inner={diag.get('inner')} centerIn={diag.get('centerIn', False)} hitSelf={diag.get('hitSelf', False)} docH={diag.get('docH')}")
                   time.sleep(.1)
           env = dict(os.environ, DATA_DIR=tempfile.mkdtemp(prefix='cena-browser-'))
           server = subprocess.Popen(['node', 'server/index.mjs'], env=env)
