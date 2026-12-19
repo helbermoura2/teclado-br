@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {rankSimilar,similarThemes,validateLocalSelection,buildLocalSelectionPrompt,SimilarEngine} from '../web/similar.js';
+import {rankSimilar,similarThemes,validateLocalSelection,buildLocalSelectionPrompt,SimilarEngine,mergeRefinement} from '../web/similar.js';
 const seed={id:'tt1335975',type:'movie',name:'47 Ronin',genres:['Action','Fantasy'],description:'A band of samurai seeks revenge in Japan.'};
 const candidates=Array.from({length:7},(_,i)=>({id:`tt${2000000+i}`,type:'movie',name:`Real candidate ${i}`,genres:['Action','Fantasy'],description:i<5?'Samurai in feudal Japan.':'An action adventure.',year:'2010'}));
 test('a title-specific request returns five closest unique films without recommending the source itself',()=>{
@@ -59,7 +59,7 @@ test('a mismatched metadata ID cannot lend its presidential plot to another titl
 });
 
 test('local prompts stay compact and validation rejects a candidate omitted from the model context',()=>{
- const many=Array.from({length:10},(_,i)=>({...presidential[0],id:'tt'+(9000000+i),name:'Presidential action '.repeat(15),description:presidential[0].description+'More details. '.repeat(100)}));const prompt=buildLocalSelectionPrompt(airForce,many,'mais ação com presidente dos EUA');const shown=JSON.parse(prompt.split('Candidatos: ')[1]);assert.equal(shown.length,8);assert.ok(prompt.length<4200);assert.ok(shown.every(row=>!row.summary||!row.evidence));const outside=many.find(row=>!shown.some(candidate=>candidate.id===row.id));assert.equal(validateLocalSelection(JSON.stringify([outside.id]),many,{seed:airForce,query:'mais ação com presidente dos EUA'}),null);
+ const many=Array.from({length:14},(_,i)=>({...presidential[0],id:'tt'+(9000000+i),name:'Presidential action '.repeat(15),description:presidential[0].description+'More details. '.repeat(100)}));const prompt=buildLocalSelectionPrompt(airForce,many,'mais ação com presidente dos EUA');const shown=JSON.parse(prompt.split('Candidatos: ')[1]);assert.equal(shown.length,12);assert.ok(prompt.length<6200);assert.ok(shown.every(row=>!row.summary||!row.evidence));const outside=many.find(row=>!shown.some(candidate=>candidate.id===row.id));assert.equal(validateLocalSelection(JSON.stringify([outside.id]),many,{seed:airForce,query:'mais ação com presidente dos EUA'}),null);
 });
 
 
@@ -90,4 +90,23 @@ test('The Diplomat finds political series when broad search and catalog lack can
  assert.ok(result.items.every(item=>item.similarEvidence.length>0));
  const focused=await engine.find(seed,{query:'diplomacia e relações internacionais'});
  assert.deepEqual(focused.items.map(item=>item.id),['tt3501074']);
+});
+
+test('refinement returning a single pick is completed with honest local candidates up to nine',()=>{
+ const pool=Array.from({length:12},(_,i)=>({id:`tt${3000000+i}`,type:'movie',name:`Pool ${i}`,recommendationReason:'Enredo: aventuras espaciais.'}));
+ const merged=mergeRefinement([{...pool[2],recommendationReason:'Motivo do Gemini.'}],pool,{source:'gemini'});
+ assert.equal(merged.length,9);assert.equal(merged[0].id,pool[2].id);assert.equal(merged[0].refinementSource,'gemini');
+ assert.ok(merged.slice(1).every(item=>item.refinementSource==='catalog'&&item.id!==pool[2].id));
+ assert.equal(new Set(merged.map(item=>item.id)).size,9);
+});
+test('saved titles do not dominate open candidates when explicitly included',()=>{
+ const open={id:'tt4000001',type:'movie',name:'Open',genres:['Action','Fantasy'],description:'Samurai in feudal Japan.',year:'2010'};
+ const saved={...open,id:'tt4000002',name:'Saved',status:'watched'};
+ const rows=rankSimilar(seed,[saved,open],{existing:[saved],includeSaved:true,limit:2});
+ assert.equal(rows[0].id,open.id);assert.equal(rows.find(row=>row.id===saved.id).inCatalog,true);
+});
+test('retrieval pages deeper into the seed genres instead of only title-word searches',async()=>{
+ const urls=[];const engine=new SimilarEngine({details:async item=>item,search:async()=>[],engine:{catalog:async()=>({items:[]})},fetcher:async url=>{urls.push(url);return {ok:true,json:async()=>({metas:[]})};}});
+ await engine.find(airForce).catch(()=>{});
+ assert.ok(urls.some(url=>url.includes('genre=Action&skip=100')));assert.ok(urls.some(url=>url.includes('genre=Thriller&skip=200')));
 });
