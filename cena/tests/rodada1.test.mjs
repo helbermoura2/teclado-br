@@ -176,6 +176,25 @@ test('Script do emulador: nenhum adb sem timeout, diagnóstico nunca congela o j
   assert.match(script, /timeout 420s adb shell am instrument/);
 });
 
+test('Emulador: RAM do convidado contida, userdata folgada', async () => {
+  // The emulator process itself died mid-instrumentation on the 0.28.37
+  // and 0.28.38 publication runs ('adb: device offline', then
+  // 'device emulator-5554 not found'): the whole qemu/adbd vanished,
+  // which is host-side death (runner OOM/disk), not an app crash — an
+  // app OOM would fail instrumentation with the device still online.
+  // Guest RAM is the emulator's host RSS: 4096 MB on a 4-vCPU runner
+  // that also holds Gradle/Kotlin daemons, leftover browser QA and the
+  // llama.cpp build leaves no headroom. 3072 MB still dwarfs what the
+  // suite needs (GGUF mmap ~640 MB + CLIP + WebView), and the 8192 MB
+  // userdata partition stays so installs + model copy never fill it.
+  const vision = await readFile(
+    new URL('../../.github/workflows/cena-vision-qa.yml', import.meta.url), 'utf8');
+  const options = vision.match(/emulator-options:\s*(.+)/)?.[1] ?? '';
+  assert.match(options, /-memory\s+3072\b/, 'RAM do emulador contida em 3072');
+  assert.match(options, /-partition-size\s+8192\b/, 'userdata de 8192 mantida');
+  assert.match(options, /-no-snapshot\b/, 'sem snapshot (boot limpo)');
+});
+
 // ---- Premium VIP leva 1 (0.28.38): tópicos 1/15/16/18/26 da auditoria ----
 // Asserts tolerantes a espaçamento/formatação: comportamento e desenho,
 // não literal frágil. CSS é lido na ordem de carga (styles -> editorial).
