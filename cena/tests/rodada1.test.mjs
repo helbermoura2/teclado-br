@@ -485,3 +485,25 @@ test('Home viva: pôster→ficha com View Transition e fallback', async () => {
   assert.match(app, /prefers-reduced-motion: no-preference/);
   assert.match(app, /function closeDetail\(\)/);
 });
+
+test('Servidor serve todo arquivo referenciado pela web (imports e index)', async () => {
+  // Rodada 2: icons.js/tokens.css novos ficaram fora da allowlist do
+  // servidor, o módulo do app morria no 404 e a navegação nunca renderizava
+  // (QA esperando #open-collections). Toda referência local da web —
+  // import relativo ou href/src do index — precisa estar servida.
+  const { readdir } = await import('node:fs/promises');
+  const server = await readFile(new URL('../server/app.mjs', import.meta.url), 'utf8');
+  const served = new Set([...server.matchAll(/'(\/[^']+)'\s*:\s*\[/g)].map(m => m[1]));
+  const webDir = new URL('../web/', import.meta.url);
+  const refs = new Set();
+  for (const name of await readdir(webDir)) {
+    if (!/\.(js|html)$/.test(name)) continue;
+    const text = await readFile(new URL(name, webDir), 'utf8');
+    for (const m of text.matchAll(/from '\.\/([\w.-]+)'/g)) refs.add('/' + m[1]);
+    for (const m of text.matchAll(/(?:href|src)="([\w./-]+)"/g)) {
+      if (!m[1].startsWith('http')) refs.add('/' + m[1]);
+    }
+  }
+  const missing = [...refs].filter(r => !served.has(r)).sort();
+  assert.deepEqual(missing, [], `arquivos referenciados sem rota no servidor: ${missing}`);
+});
