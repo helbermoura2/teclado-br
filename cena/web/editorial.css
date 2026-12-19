@@ -263,7 +263,7 @@ dialog{width:calc(100% - 20px);max-width:640px;max-height:92dvh;border:1px solid
 #history-stats .stats-overview .history-stat-grid,.stats-year-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
 #history-stats .stats-overview .history-stat-grid>div,.stats-year-strip>div{display:flex;flex-direction:column;justify-content:center;min-height:68px;background:#16141a;border:1px solid #ffffff13;border-radius:11px;padding:9px}
 #history-stats .stats-overview strong,.stats-year-strip strong{font:800 clamp(15px,4.4vw,21px)/1.14 Manrope,system-ui;color:#d9bcff;font-variant-numeric:tabular-nums}
-#history-stats .stats-overview .history-stat-grid span,.stats-year-strip span{font-size:10px;line-height:1.2;margin-top:5px;color:#c8becf}
+#history-stats .stats-overview .history-stat-grid span,.stats-year-strip span{font-size:11px;line-height:1.35;margin-top:5px;color:#c8becf}
 #history-stats .stats-year{margin-top:20px}
 
 .stats-dashboard-hero{
@@ -625,7 +625,13 @@ dialog .chip { font-size: 12px; }
 .feedback-actions .chip{min-height:44px}
 .profile-main-tab{min-height:44px;font-size:var(--fs-meta)}
 .viewing-week .chip{border-radius:12px}
-.header-tools .icon-button,#profile-shortcut{width:44px;height:44px;min-height:44px;border-radius:50%}
+/* Conexões é pílula (ícone+texto com respiro onde cabe; só ícone nas telas
+   estreitas, como antes); a busca segue circular. Especificidade .app … para
+   vencer a regra de alvo fixo de 44×44 sem !important. */
+.app .header-tools #search-shortcut{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;padding:0}
+.app #profile-shortcut{width:auto;height:44px;min-width:44px;min-height:44px;border-radius:999px;padding:0 11px;gap:7px}
+@media(min-width:430px){.app #profile-shortcut{padding-inline:14px}}
+.highlight-retry,.top-rated-retry{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:10px 12px;border:0;background:none;color:#ccb7f0;font:inherit;font-weight:650}
 dialog .close{width:44px;height:44px}
 .collection-back{width:44px;height:44px}
 .resume-dismiss{width:44px;height:44px;min-height:44px}

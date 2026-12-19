@@ -175,3 +175,168 @@ test('Script do emulador: nenhum adb sem timeout, diagnóstico nunca congela o j
   // script; keep that literal so the patch keeps applying.
   assert.match(script, /timeout 420s adb shell am instrument/);
 });
+
+// ---- Premium VIP leva 1 (0.28.38): tópicos 1/15/16/18/26 da auditoria ----
+// Asserts tolerantes a espaçamento/formatação: comportamento e desenho,
+// não literal frágil. CSS é lido na ordem de carga (styles -> editorial).
+
+function cssRules(...sheets) {
+  const rules = [];
+  for (const sheet of sheets) {
+    const clean = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const match of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      rules.push({ selector: match[1].trim(), body: match[2], order: rules.length });
+    }
+  }
+  return rules;
+}
+
+function declaration(body, property) {
+  const match = body.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`));
+  return match ? match[1].trim() : null;
+}
+
+function pxValue(value) {
+  if (!value) return null;
+  if (/var\(\s*--fs-floor\s*\)/.test(value)) return 11;
+  const match = value.match(/([\d.]+)px/);
+  return match ? Number(match[1]) : null;
+}
+
+function specificity(selector) {
+  return [
+    (selector.match(/#/g) || []).length,
+    (selector.match(/\.|::?[a-z-]+(?:\(|\b)|\[/g) || []).length,
+    (selector.match(/(?:^|[\s>+~])([a-z][a-z0-9-]*)/gi) || []).length,
+  ];
+}
+
+test('Premium VIP 1: Conexões do header é pílula, não círculo 44 forçado com texto', async () => {
+  const editorial = await web('editorial.css');
+  const rules = cssRules(editorial).filter(rule => rule.selector.includes('#profile-shortcut'));
+  assert.ok(rules.length > 0, '#profile-shortcut sem regra no editorial.css');
+  // O resíduo da R1 forçava width:44px (círculo) num botão com o texto
+  // "Conexões" dentro. Nenhuma regra do atalho pode fixar essa largura;
+  // min-width:44px (alvo de toque) continua bem-vindo.
+  for (const rule of rules) {
+    assert.notEqual(pxValue(declaration(rule.body, 'width')), 44,
+      `#profile-shortcut com width:44px fixo: ${rule.selector}{${rule.body}}`);
+  }
+  // Desenho pílula: largura automática (acompanha ícone+texto) ou raio total.
+  const pill = rules.some(rule =>
+    /^auto\b/.test(declaration(rule.body, 'width') || '') ||
+    /^(999(px)?|full)/.test(declaration(rule.body, 'border-radius') || ''));
+  assert.ok(pill, '#profile-shortcut sem desenho de pílula (width:auto ou border-radius total)');
+});
+
+test('Premium VIP 1: retry do Descobrir tem alvo de pelo menos 44px', async () => {
+  const [styles, editorial] = await Promise.all([web('styles.css'), web('editorial.css')]);
+  const rules = cssRules(styles, editorial);
+  for (const cls of ['.highlight-retry', '.top-rated-retry']) {
+    const heights = rules
+      .filter(rule => rule.selector.split(',').some(part => part.includes(cls)))
+      .flatMap(rule => [pxValue(declaration(rule.body, 'min-height')),
+        pxValue(declaration(rule.body, 'height'))])
+      .filter(value => value !== null);
+    assert.ok(heights.some(value => value >= 44),
+      `${cls} sem min-height/height >= 44px (achado: ${heights.join(', ') || 'nenhum'})`);
+  }
+});
+
+test('Premium VIP 1: piso de 11px nas Estatísticas sem escape de especificidade', async () => {
+  const [styles, editorial] = await Promise.all([web('styles.css'), web('editorial.css')]);
+  // O escape: "#history-stats … span" a 10px vencia a lista da R1 por
+  // especificidade. Vale a declaração vencedora (especificidade, depois
+  // ordem de carga), não qualquer declaração antiga já sobrescrita.
+  const candidates = [];
+  for (const rule of cssRules(styles, editorial)) {
+    for (const part of rule.selector.split(',').map(s => s.trim())) {
+      if (!/(?:#history-stats|\.history-stat-grid|\.stats-year-strip)/.test(part)) continue;
+      if (!/\bspan\b/.test(part)) continue;
+      const size = pxValue(declaration(rule.body, 'font-size'));
+      if (size !== null) candidates.push({ part, size, order: rule.order, spec: specificity(part) });
+    }
+  }
+  assert.ok(candidates.length > 0, 'nenhuma regra de span das Estatísticas encontrada');
+  const winner = candidates.sort((a, b) =>
+    a.spec[0] - b.spec[0] || a.spec[1] - b.spec[1] || a.spec[2] - b.spec[2] || a.order - b.order).at(-1);
+  assert.ok(winner.size >= 11,
+    `piso furado nas Estatísticas: ${winner.part} vence com ${winner.size}px`);
+});
+
+test('Premium VIP 26: CSP fecha form-action em self', async () => {
+  const index = await web('index.html');
+  const csp = index.match(/Content-Security-Policy"[^>]*content="([^"]+)"/)?.[1] || '';
+  assert.ok(csp, 'meta CSP não encontrada no index.html');
+  assert.match(csp, /form-action\s+'self'/);
+  // O fechamento novo não pode afrouxar o que já era fechado.
+  assert.match(csp, /default-src\s+'self'/);
+  assert.match(csp, /object-src\s+'none'/);
+  assert.match(csp, /base-uri\s+'none'/);
+});
+
+test('Premium VIP 18: brand-loop pausa fora de tela, loop continua o padrão', async () => {
+  const [app, index] = await Promise.all([web('app.js'), web('index.html')]);
+  // Contrato existente (0.28.37) não quebra: loop por padrão no HTML e no
+  // emblema da Home, still só para prefers-reduced-motion.
+  const picture = /<picture><source media="\(prefers-reduced-motion: reduce\)" srcset="brand-still\.webp"><source type="image\/webp" srcset="brand-loop\.webp"><img src="brand-mark\.png" alt=""><\/picture>/;
+  assert.match(index, picture);
+  assert.match(app, picture);
+  // Pausa: observador de viewport e/ou aba oculta trocando para o still.
+  // IntersectionObserver/visibilitychange já existiam para outras coisas,
+  // então exige-se a troca para brand-still além do <picture> (segunda
+  // ocorrência no app.js) ou proximidade brand<->observador no código.
+  assert.match(app, /IntersectionObserver/);
+  assert.match(app, /visibilitychange/);
+  const stillUses = (app.match(/brand-still/g) || []).length;
+  const nearBrand = /brand(?:-loop|-still|Loop|Still|Pause|pause)[\s\S]{0,1200}?(?:IntersectionObserver|visibilitychange|document\.hidden|isIntersecting)/.test(app) ||
+    /(?:IntersectionObserver|visibilitychange)[\s\S]{0,1200}?brand(?:-loop|-still|Loop|Still|Pause|pause)/.test(app);
+  assert.ok(stillUses >= 2 || nearBrand,
+    'brand-loop sem pausa: nenhuma troca para brand-still fora do <picture>');
+});
+
+test('Premium VIP 15: release assinado com shrink ligado por padrão', async () => {
+  const gradle = await readFile(
+    new URL('../android/app/build.gradle.kts', import.meta.url), 'utf8');
+  // Shrink não pode ser opt-in (== "true"): ou ligado direto, ou ligado
+  // salvo desligamento explícito. Vale para código e recursos.
+  assert.ok(!/gradleProperty\(\s*"cenaShrinkRelease"\s*\)[^\n]*==\s*"true"/.test(gradle),
+    'shrink do release continua opt-in via cenaShrinkRelease == "true"');
+  for (const flag of ['isMinifyEnabled', 'isShrinkResources']) {
+    const value = gradle.match(new RegExp(`${flag}\\s*=\\s*([^\\n]+)`))?.[1]?.trim() || '';
+    assert.ok(/^(true|shrink\w*)$/.test(value),
+      `${flag} não está ligado por padrão (achado: ${value || 'ausente'})`);
+  }
+  // Workflow de publicação (repo cena-downloads, irmão local): o passo do
+  // APK do celular (arm64 + edição next) compila release, não debug. Fora
+  // do layout local (CI do repo de código) o arquivo não existe e só o
+  // Gradle acima é cobrado.
+  let workflow = null;
+  try {
+    workflow = await readFile(new URL(
+      '../../../downloads/.github/workflows/cena-build-public.yml', import.meta.url), 'utf8');
+  } catch { /* sem o repo irmão: nada a cobrar aqui */ }
+  if (workflow !== null) {
+    // Só o APK do celular (arm64 + edição next); o build x86_64 de teste
+    // em emulador pode continuar debug.
+    const phoneLines = workflow.split('\n')
+      .filter(line => /cenaAbi=arm64/.test(line) && /cenaEdition=next/.test(line) && /assemble\w+/.test(line));
+    assert.ok(phoneLines.length > 0, 'passo do APK do celular não encontrado no workflow');
+    for (const line of phoneLines) {
+      assert.match(line, /assembleRelease/, `APK do celular sem assembleRelease: ${line.trim()}`);
+      assert.ok(!/assembleDebug/.test(line), `APK do celular ainda em debug: ${line.trim()}`);
+    }
+  }
+});
+
+test('Premium VIP 16: atualização com progresso, retomada Range e ETag', async () => {
+  const update = await readFile(
+    new URL('../android/app/src/main/java/app/cena/UpdateManager.kt', import.meta.url), 'utf8');
+  // Comportamento, não formatação: pede o restante com Range, reporta
+  // progresso do download e revalida com ETag (If-None-Match) em vez de
+  // gastar cota/baixar de novo. As verificações (digest/assinatura) ficam.
+  assert.match(update, /\bRange\b/);
+  assert.match(update, /progress/i);
+  assert.match(update, /If-None-Match/);
+  assert.match(update, /ETag/i);
+});

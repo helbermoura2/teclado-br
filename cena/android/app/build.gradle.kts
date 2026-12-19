@@ -37,8 +37,10 @@ android {
             if (!System.getenv("CENA_KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("debug")
             }
-            // Exercise shrinking in a separate build before enabling it in production.
-            val shrink = providers.gradleProperty("cenaShrinkRelease").orNull == "true"
+            // Distribution build: never debuggable, shrinking on by default.
+            // -PcenaShrinkRelease=false remains as a QA opt-out only.
+            isDebuggable = false
+            val shrink = providers.gradleProperty("cenaShrinkRelease").orNull != "false"
             isMinifyEnabled = shrink
             isShrinkResources = shrink
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -1807,6 +1807,44 @@ function animateBrand(){
   brand.classList.add('brand-intro');
 }
 $('.brand').onclick = event => { event.preventDefault(); setTab('home'); animateBrand(); };
+// Logo animado só anima na tela: fora do viewport ou com a aba oculta, o loop
+// (header + emblema do hero) troca para brand-still.webp e volta ao loop ao
+// reaparecer. Dimensões já reservadas no CSS (picture aspect-ratio:1, img
+// 100%×100%), então a troca não desloca layout. Com prefers-reduced-motion o
+// <source> do still já vence e o loop nunca é forçado.
+const brandMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const brandLoops=new Map();
+function syncBrandLoop(picture){
+  const state=brandLoops.get(picture);if(!state)return;
+  const wanted=!brandMotion.matches&&!document.hidden&&state.intersecting;
+  const next=wanted?'brand-loop.webp':'brand-still.webp';
+  if(state.source.getAttribute('srcset')!==next)state.source.srcset=next;
+}
+const brandObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const entry of entries){const state=brandLoops.get(entry.target);if(state){state.intersecting=entry.isIntersecting;syncBrandLoop(entry.target);}}
+}):null;
+function watchBrandLoops(){
+  for(const picture of document.querySelectorAll('.brand-triangle picture,.capture-emblem picture')){
+    if(brandLoops.has(picture))continue;
+    const source=[...picture.querySelectorAll('source')].find(node=>(node.getAttribute('srcset')||'').includes('brand-loop.webp'));
+    if(!source)continue;
+    const rect=picture.getBoundingClientRect();
+    brandLoops.set(picture,{source,intersecting:!brandObserver||(rect.bottom>0&&rect.top<innerHeight&&rect.right>0&&rect.left<innerWidth)});
+    if(brandObserver)brandObserver.observe(picture);
+    syncBrandLoop(picture);
+  }
+  for(const picture of [...brandLoops.keys()])if(!picture.isConnected){brandObserver?.unobserve(picture);brandLoops.delete(picture);}
+}
+watchBrandLoops();
+// O hero é remontado a cada render da home; observa o DOM para registrar o
+// novo emblema (e descartar o antigo) sem tocar nos renders.
+let brandScanQueued=false;
+new MutationObserver(()=>{
+  if(brandScanQueued)return;brandScanQueued=true;
+  requestAnimationFrame(()=>{brandScanQueued=false;watchBrandLoops();});
+}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('visibilitychange',()=>{for(const picture of brandLoops.keys())syncBrandLoop(picture);});
+brandMotion.addEventListener?.('change',()=>{for(const picture of brandLoops.keys())syncBrandLoop(picture);});
 if(document.readyState==='complete')requestAnimationFrame(animateBrand);
 else window.addEventListener('load',()=>requestAnimationFrame(animateBrand),{once:true});
 $('#detail .close').onclick = () => $('#detail').close();
