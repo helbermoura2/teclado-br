@@ -1,0 +1,261 @@
+/* CENA IA — home viva (P1–P12, demo aprovada pelo Helber em 2026-12-19).
+   Só transform/opacity; pausa fora da tela e com aba oculta;
+   prefers-reduced-motion desliga; nenhum número inventado. */
+
+/* P1 — entrada em cascata + reveal ao rolar */
+#main[data-screen="home"].home-enter > section:not(:empty),
+#main[data-screen="home"].home-enter > .home-sync {
+  animation: home-rise 460ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+@keyframes home-rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+#main[data-screen="home"] > section.reveal-pending {
+  opacity: 0; transform: translateY(22px);
+}
+#main[data-screen="home"] > section.reveal-pending.revealed {
+  opacity: 1; transform: none;
+  transition: opacity 460ms var(--ease), transform 460ms var(--ease);
+}
+
+/* P2 — hero vivo, câmera protagonista */
+.capture-hero::before {
+  content: ""; position: absolute; inset: -30% -10% auto auto;
+  width: 70%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle, #a678f53d, transparent 65%);
+  animation: hero-breathe 7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.capture-hero::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 40%, #e4ccff14 50%, transparent 60%);
+  transform: translateX(-120%);
+  animation: hero-sweep 9s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes hero-breathe {
+  from { opacity: .45; transform: scale(.92); }
+  to { opacity: 1; transform: scale(1.08); }
+}
+@keyframes hero-sweep {
+  0%, 55% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
+}
+.capture-hero .primary {
+  background: linear-gradient(145deg, #c4a1ff2e, #7c3aed26);
+  border: 1px solid #c4a1ff59; color: var(--violet-200);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 #ffffff2b;
+}
+
+/* P3 — Continuar contínuo premium */
+.resume-backdrop {
+  animation: resume-kenburns 12s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes resume-kenburns {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+.resume-play { position: relative; }
+.resume-play::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  border: 1px solid #e4ccff66;
+  animation: play-halo 2.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes play-halo {
+  0% { opacity: .8; transform: scale(.82); }
+  70%, 100% { opacity: 0; transform: scale(1.25); }
+}
+.resume-progress-row {
+  display: flex; align-items: center; gap: 8px; margin-top: 6px;
+}
+.resume-progress {
+  flex: 1; height: 5px; border-radius: var(--r-full);
+  background: #ffffff1a; overflow: hidden;
+}
+.resume-progress > span {
+  display: block; height: 100%; width: var(--p, 0%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--violet-500), var(--violet-300));
+  transform-origin: left;
+  animation: progress-grow 900ms var(--ease) both;
+}
+@keyframes progress-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.resume-percent {
+  font-size: var(--fs-floor); font-weight: 700; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.resume-copy progress.sr-only {
+  position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;
+}
+/* Ribbon vira pílula forma + rótulo (status lê sem cor) */
+.viewing-ribbon {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px 3px 7px; border-radius: var(--r-full);
+  border: 1px solid currentColor; background: #00000055;
+  font-size: var(--fs-floor); font-weight: 700; line-height: 1.5;
+}
+.viewing-ribbon svg { width: 13px; height: 13px; flex: none; }
+.viewing-ribbon[data-color="green"] { color: var(--status-watched); }
+.viewing-ribbon[data-color="orange"] { color: var(--status-progress); }
+.viewing-ribbon[data-color="purple"] { color: var(--status-want); }
+.viewing-ribbon[data-color="gray"] { color: var(--text-3); }
+
+/* P4 — trilho que convida */
+.poster-rail, .resume-rail:not(.expanded) {
+  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+  scroll-padding-inline: 4px;
+}
+
+/* P5 — capa que assenta + press com mola */
+.poster-art > img {
+  animation: poster-settle 420ms var(--ease) both;
+}
+@keyframes poster-settle {
+  from { opacity: 0; transform: scale(1.04); }
+  to { opacity: 1; transform: scale(1); }
+}
+.poster-card, .resume-open, .diary-entry {
+  transition: transform 180ms cubic-bezier(.34, 1.56, .64, 1);
+}
+.poster-card:active, .resume-open:active, .diary-entry:active {
+  transform: scale(.97);
+}
+
+/* P6 — pôster→ficha (View Transition; fallback fade) */
+::view-transition-old(cena-poster), ::view-transition-new(cena-poster) {
+  animation-duration: 280ms; animation-timing-function: var(--ease);
+}
+dialog#detail[open] { animation: detail-in 210ms ease-out both; }
+@keyframes detail-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* P7 — diário com direção */
+.diary-panel.slide-from-right { animation: diary-from-right 300ms var(--ease) both; }
+.diary-panel.slide-from-left { animation: diary-from-left 300ms var(--ease) both; }
+@keyframes diary-from-right {
+  from { opacity: 0; transform: translateX(26px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes diary-from-left {
+  from { opacity: 0; transform: translateX(-26px); }
+  to { opacity: 1; transform: none; }
+}
+.diary-streak-num {
+  display: inline-block; font-variant-numeric: tabular-nums;
+  animation: streak-pop 320ms cubic-bezier(.34, 1.56, .64, 1) both;
+}
+@keyframes streak-pop {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.diary-dot.active svg { animation: check-pop 160ms cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes check-pop {
+  from { transform: scale(.4); }
+  to { transform: scale(1); }
+}
+.diary-entries > li { animation: home-rise 380ms var(--ease) both; }
+.diary-entries > li:nth-child(2) { animation-delay: 40ms; }
+.diary-entries > li:nth-child(3) { animation-delay: 80ms; }
+.diary-entries > li:nth-child(4) { animation-delay: 120ms; }
+.diary-entries > li:nth-child(n+5) { animation-delay: 160ms; }
+
+/* P8 — cabeçalho único */
+.section-heading h2 { font-family: var(--heading-font); font-weight: 600; }
+.section-heading .section-action {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.section-heading .section-action svg {
+  width: 16px; height: 16px; transition: transform var(--motion-fast) var(--ease);
+}
+.section-heading .section-action:active svg { transform: translateX(3px); }
+
+/* P9 — estados sem salto */
+.home-empty-state {
+  display: grid; justify-items: center; gap: 8px; text-align: center;
+  padding: 22px 18px; border: 1px solid var(--line);
+  border-radius: var(--r-lg); background: var(--surface-1);
+  color: var(--text-2);
+}
+.home-empty-state svg { color: var(--violet-400); }
+#home-recommendation-grid { min-height: 180px; }
+.sync-dot.pending { animation: sync-pulse 1.6s ease-in-out infinite; }
+@keyframes sync-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .45; transform: scale(.78); }
+}
+.home-sync svg { transition: transform var(--motion-fast) var(--ease); }
+.home-sync:active svg { transform: translateX(4px); }
+
+/* P10 — séries/calendário na mesma língua */
+.series-rail .poster-card, .calendar-row {
+  background: var(--surface-1); border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.calendar-row time {
+  display: inline-flex; padding: 3px 9px; border-radius: var(--r-full);
+  background: #c4a1ff1f; color: var(--violet-300);
+  font-size: var(--fs-floor); font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* P11 — nav/header */
+nav .camera-nav > span { position: relative; }
+nav .camera-nav > span::after {
+  content: ""; position: absolute; inset: -7px; border-radius: 50%;
+  border: 1px solid #c4a1ff55;
+  animation: camera-halo 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes camera-halo {
+  0%, 100% { opacity: .25; transform: scale(.94); }
+  50% { opacity: .85; transform: scale(1.05); }
+}
+nav button.active > span svg {
+  animation: nav-pop 260ms cubic-bezier(.34, 1.56, .64, 1) both;
+}
+@keyframes nav-pop {
+  from { transform: scale(.72); }
+  to { transform: scale(1); }
+}
+body.scrolled .app > header {
+  box-shadow: 0 10px 32px #00000080;
+  background: #050409e6;
+}
+
+/* Pausas: fora da tela / aba oculta */
+.motion-paused, .motion-paused::before, .motion-paused::after,
+.motion-paused .resume-backdrop, .motion-paused .resume-play::after,
+html.motion-hidden .capture-hero::before, html.motion-hidden .capture-hero::after,
+html.motion-hidden .resume-backdrop, html.motion-hidden .resume-play::after,
+html.motion-hidden nav .camera-nav > span::after,
+html.motion-hidden .sync-dot.pending {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #main[data-screen="home"].home-enter > section,
+  #main[data-screen="home"].home-enter > .home-sync,
+  .capture-hero::before, .capture-hero::after, .resume-backdrop,
+  .resume-play::after, .poster-art > img, .diary-panel,
+  .diary-streak-num, .diary-dot.active svg, .diary-entries > li,
+  nav .camera-nav > span::after, nav button.active > span svg,
+  .sync-dot.pending, dialog#detail[open], .resume-progress > span {
+    animation: none !important;
+  }
+  #main[data-screen="home"] > section.reveal-pending {
+    opacity: 1; transform: none; transition: none;
+  }
+  .poster-card, .resume-open, .diary-entry { transition: none; }
+}

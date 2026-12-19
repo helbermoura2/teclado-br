@@ -629,7 +629,7 @@ function renderNuvioSections(){
  const hidden=oneResumePerTitle(all.filter(entry=>resumeHidden[resumeKey(entry,resumeScope())])).length;
  if(!rows.length&&!hidden){section.innerHTML='';return;}
  const isHome=section.id==='nuvio-home',previewCount=isHome?12:6;
- const markup=`<div class="section-heading"><div><h2>Continuar assistindo</h2></div>${rows.length>previewCount?`<button id="resume-expand" aria-expanded="${resumeExpanded}">${resumeExpanded?'Mostrar menos':`Ver todos · ${rows.length}`}</button>`:''}</div>${rows.length?`<div class="resume-rail ${resumeExpanded?'expanded':''}">${rows.slice(0,resumeExpanded?rows.length:previewCount).map((entry,index)=>{const {row,label}=entry,item=nuvioResults[index],percent=Number.isFinite(entry.percent)?entry.percent:row.duration>0?Math.max(0,Math.min(99,Math.round(row.position/row.duration*100))):null;const backdrop=isHome?trustedArtwork(item.backdrop):'';return `<article class="resume-card"><button class="resume-open" data-nuvio-title="${escape(item.id)}" data-nuvio-type="${escape(item.type)}" aria-label="Ver ${escape(titleName(item))}"><div class="resume-art">${backdrop?`<img class="resume-backdrop" src="${escape(backdrop)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}${poster({...item,name:titleName(item)})}<span class="resume-play" aria-hidden="true">${icon('play-line')}</span></div><div class="resume-copy">${viewingRibbon(item,null,'progress')}<strong>${escape(titleName(item))}</strong><small>${escape(label)}</small><small class="continuity-source">${escape(entry.source)}${entry.kind==='pending'?' · Aguardando confirmação':''}</small>${percent!==null?`<progress max="100" value="${percent}" aria-label="${percent}% assistido"></progress>`:''}${scoreMarkup(item)}${(entry.also||[]).map(row=>`<small class="continuity-secondary">Também em ${escape(row.source)}: ${escape(row.label)}</small>`).join('')}</div></button>${entry.kind==='pending'?'':`<button class="resume-dismiss" data-resume-hide="${index}" aria-label="Remover ${escape(titleName(item))} de continuar assistindo">${icon('close-line')}</button>`}</article>`;}).join('')}</div>`:'<p class="muted">Sua próxima sessão começa quando você quiser.</p>'}${hidden?`<button class="link-button restore-resume" id="resume-restore">Restaurar ${hidden} ${hidden===1?'título oculto':'títulos ocultos'}</button>`:''}`;
+ const markup=`<div class="section-heading"><div><h2>Continuar assistindo</h2></div>${rows.length>previewCount?`<button class="section-action" id="resume-expand" aria-expanded="${resumeExpanded}">${resumeExpanded?'Mostrar menos':`Ver todos · ${rows.length}`}${icon('arrow-right-s-line',16)}</button>`:''}</div>${rows.length?`<div class="resume-rail ${resumeExpanded?'expanded':''}">${rows.slice(0,resumeExpanded?rows.length:previewCount).map((entry,index)=>{const {row,label}=entry,item=nuvioResults[index],percent=Number.isFinite(entry.percent)?entry.percent:row.duration>0?Math.max(0,Math.min(99,Math.round(row.position/row.duration*100))):null;const backdrop=isHome?trustedArtwork(item.backdrop):'';return `<article class="resume-card"><button class="resume-open" data-nuvio-title="${escape(item.id)}" data-nuvio-type="${escape(item.type)}" aria-label="Ver ${escape(titleName(item))}"><div class="resume-art">${backdrop?`<img class="resume-backdrop" src="${escape(backdrop)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}${poster({...item,name:titleName(item)})}<span class="resume-play" aria-hidden="true">${icon('play-line')}</span></div><div class="resume-copy">${viewingRibbon(item,null,'progress')}<strong>${escape(titleName(item))}</strong><small>${escape(label)}</small><small class="continuity-source">${escape(entry.source)}${entry.kind==='pending'?' · Aguardando confirmação':''}</small>${percent!==null?`<span class="resume-progress-row"><span class="resume-progress" aria-hidden="true"><span style="--p:${percent}%"></span></span><span class="resume-percent">${percent}%</span></span><progress class="sr-only" max="100" value="${percent}" aria-label="${percent}% assistido"></progress>`:''}${scoreMarkup(item)}${(entry.also||[]).map(row=>`<small class="continuity-secondary">Também em ${escape(row.source)}: ${escape(row.label)}</small>`).join('')}</div></button>${entry.kind==='pending'?'':`<button class="resume-dismiss" data-resume-hide="${index}" aria-label="Remover ${escape(titleName(item))} de continuar assistindo">${icon('close-line')}</button>`}</article>`;}).join('')}</div>`:'<p class="muted">Sua próxima sessão começa quando você quiser.</p>'}${hidden?`<button class="link-button restore-resume" id="resume-restore">Restaurar ${hidden} ${hidden===1?'título oculto':'títulos ocultos'}</button>`:''}`;
  if(section.resumeMarkup===markup&&section.querySelector('.resume-rail'))return;
  section.resumeMarkup=markup;section.innerHTML=markup;
  const rail=section.querySelector('.resume-rail:not(.expanded)');
@@ -826,15 +826,16 @@ function viewingStatus(item,row,activity){
  if(saved.status==='watchlist')return {color:'purple',label:'Quero assistir'};
  return {color:'gray',label:'Sem progresso'};
 }
+const ribbonIcons={green:'check-line',orange:'time-line',purple:'bookmark-line',gray:'film-line'};
 function viewingRibbon(item,row,activity){
  const {color,label}=viewingStatus(item,row,activity);
- return `<span class="viewing-ribbon" data-color="${color}">${label}</span>`;
+ return `<span class="viewing-ribbon" data-color="${color}">${icon(ribbonIcons[color],13)}${label}</span>`;
 }
 function updateViewingRibbon(card,item){
  const ribbon=card.querySelector('.viewing-ribbon');
  const {color,label}=viewingStatus(item);
  ribbon.dataset.color=color;
- ribbon.textContent=label;
+ ribbon.innerHTML=icon(ribbonIcons[color],13)+label;
 }
 function viewingLegend(){
  return '<details class="viewing-legend"><summary>Legenda das barras</summary><ul><li data-color="green">Verde · Assistido ou em dia</li><li data-color="orange">Laranja · Em andamento</li><li data-color="purple">Roxo · Quero assistir</li><li data-color="gray">Cinza · Sem progresso registrado</li></ul></details>';
@@ -878,6 +879,7 @@ function setTab(next, fromBack=false) {
   cancelSearch();
   if(tab==='profile'&&next!=='profile')historyDedicated=false;
   if(tab==='discover'&&next!=='discover'){highlightView='';topRatedView='';}
+  if(next==='home'&&tab!=='home')homeCascadePending=true;
   tab = next;
   main.dataset.screen=next;
   searchGeneration++;
@@ -906,6 +908,7 @@ function setTab(next, fromBack=false) {
 window.CenaBack=()=>{const dialog=document.querySelector('dialog[open]');if(dialog){dialog.close();return true;}if(tab==='discover'&&topRatedView){topRatedView='';discover();window.scrollTo(0,discoveryScroll);document.querySelectorAll('#discovery-highlights .poster-rail, #discovery-top-rated .poster-rail').forEach((rail,i)=>rail.scrollLeft=discoveryRailOffsets[i]||0);return true;}if(tab==='discover'&&highlightView){highlightView='';discover();window.scrollTo(0,discoveryScroll);document.querySelectorAll('#discovery-highlights .poster-rail').forEach((rail,i)=>rail.scrollLeft=discoveryRailOffsets[i]||0);return true;}if(tab==='collections'&&activeCollection){activeCollection='';collections();return true;}if(tabHistory.length){setTab(tabHistory.pop(),true);return true;}if(tab!=='home'){setTab('home',true);return true;}return false;};
 function horizontalGrid(rows,recommendation=false){return grid(rows,recommendation).replace('class="grid"','class="poster-rail"');}
 function loadRecentHistory(){if(tab!=='home')return;if(!historyState.scope||typeof window.CenaAndroid?.historyRows!=='function'){recentHistoryRows=[];renderRecentHistory();return;}recentHistoryRequest=String(++historyRequest);window.CenaAndroid.historyRows(recentHistoryRequest,'all','all',1,'');}
+let diarySlide='';
 function renderHomeViewing(){
  const target=$('#home-viewing');if(!target)return;
  const groups=viewingDays(recentHistoryRows,nuvioState);
@@ -920,26 +923,40 @@ function renderHomeViewing(){
  const rows=[...(groups.get(selected)?.values()||[])].sort((a,b)=>new Date(b.watchedAt)-new Date(a.watchedAt));
  const selectedDate=week[available.indexOf(selected)];
  const movies=rows.filter(row=>row.kind==='movie').length,episodes=rows.length-movies;
- target.innerHTML=`<div class="section-heading"><h2>Diário de visualização</h2><strong class="diary-streak"><span aria-hidden="true">${icon('fire-line')}</span> ${streak} ${streak===1?'dia':'dias'} em sequência</strong></div>
- <div class="diary-panel"><div class="viewing-week" role="group" aria-label="Últimos sete dias">${week.map(day=>{const key=viewingDayKey(day),active=days.has(key);return `<button class="chip" data-viewing-day="${key}" aria-label="${day.toLocaleDateString('pt-BR')}${active?', com atividade':''}" aria-pressed="${key===selected}"><span>${day.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</span><strong>${day.getDate()}</strong><i class="diary-dot ${active?'active':''}" aria-hidden="true">${active?icon('check-line',14):''}</i></button>`;}).join('')}</div>
+ target.innerHTML=`<div class="section-heading"><h2>Diário de visualização</h2><strong class="diary-streak"><span aria-hidden="true">${icon('fire-line')}</span> <span class="diary-streak-num">${streak}</span> ${streak===1?'dia':'dias'} em sequência</strong></div>
+ <div class="diary-panel${diarySlide?` slide-from-${diarySlide}`:''}"><div class="viewing-week" role="group" aria-label="Últimos sete dias">${week.map(day=>{const key=viewingDayKey(day),active=days.has(key);return `<button class="chip" data-viewing-day="${key}" aria-label="${day.toLocaleDateString('pt-BR')}${active?', com atividade':''}" aria-pressed="${key===selected}"><span>${day.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}</span><strong>${day.getDate()}</strong><i class="diary-dot ${active?'active':''}" aria-hidden="true">${active?icon('check-line',14):''}</i></button>`;}).join('')}</div>
  <div class="diary-day-heading"><div><small>SUA SESSÃO</small><strong>${escape(selectedDate.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))}</strong></div><span>${rows.length} ${rows.length===1?'registro':'registros'}</span></div>
  ${rows.length?`<div class="diary-totals">${movies?`<span>${movies} ${movies===1?'filme':'filmes'}</span>`:''}${episodes?`<span>${episodes} ${episodes===1?'episódio':'episódios'}</span>`:''}</div><ul class="diary-entries">${rows.map((row,index)=>{const item=historyItem(row,items),sources=[...row.sources];return `<li><button class="diary-entry" data-daily-title="${index}"><div class="diary-art">${poster(item,'',false,false)}</div><div class="diary-info"><strong>${escape(titleName(item))}</strong><small>${row.kind==='episode'?`Temporada ${Number(row.season)} · Episódio ${Number(row.episode)}`:'Filme assistido'}</small><div class="diary-sources">${sources.map(source=>`<span data-source="${escape(source)}">${escape(source)}</span>`).join('')}</div></div><span class="diary-chevron" aria-hidden="true">${icon('arrow-right-s-line')}</span></button></li>`;}).join('')}</ul>`:`<p class="diary-empty">${days.has(selected)?'Há atividade neste dia. Os títulos desse dia não vieram na consulta recente.':'Sem visualizações registradas neste dia.'}</p>`}</div>`;
- for(const button of target.querySelectorAll('[data-viewing-day]'))button.onclick=()=>{homeViewingDay=button.dataset.viewingDay;renderHomeViewing();};
+ for(const button of target.querySelectorAll('[data-viewing-day]'))button.onclick=()=>{const next=available.indexOf(button.dataset.viewingDay),current=available.indexOf(selected);diarySlide=next>current?'right':next<current?'left':'';homeViewingDay=button.dataset.viewingDay;renderHomeViewing();diarySlide='';};
  for(const button of target.querySelectorAll('[data-daily-title]'))button.onclick=()=>showDetail(historyItem(rows[Number(button.dataset.dailyTitle)],items));
  wireImages();
 }
-function renderRecentHistory(){renderHomeViewing();const target=$('#recent-history');if(!target)return;const rows=recentWatches(recentHistoryRows,nuvioState,12);recentHistoryResults=rows.map(row=>historyItem(row,items));target.innerHTML=`<div class="section-heading"><h2>Últimos vistos</h2><button id="recent-see-all">Ver histórico</button></div>${rows.length?`<div class="poster-rail">${rows.map((row,index)=>{const item=recentHistoryResults[index];return `<button class="poster-card" data-id="${escape(item.id)}">${poster(item,'',true)}${viewingRibbon(item,null,'watched')}<strong>${escape(item.name)}</strong><small>${row.kind==='episode'?`T${Number(row.season)} · E${Number(row.episode)} · `:''}${escape(historyDate(row))}</small></button>`;}).join('')}</div>`:`<p class="home-empty muted">${historyState.importing?'Importando o histórico do Trakt… Os registros aparecem ao concluir.':historyState.error?escape(historyState.error):'Seu histórico de filmes e episódios aparece aqui.'}</p>`}`;$('#recent-see-all').onclick=()=>{historyYear='all';historyKind='all';historyMedia='';historyMode='history';historyDedicated=true;setTab('profile');};wireImages();}
+function renderRecentHistory(){renderHomeViewing();const target=$('#recent-history');if(!target)return;const rows=recentWatches(recentHistoryRows,nuvioState,12);recentHistoryResults=rows.map(row=>historyItem(row,items));target.innerHTML=`<div class="section-heading"><h2>Últimos vistos</h2><button class="section-action" id="recent-see-all">Ver todos${icon('arrow-right-s-line',16)}</button></div>${rows.length?`<div class="poster-rail">${rows.map((row,index)=>{const item=recentHistoryResults[index];return `<button class="poster-card" data-id="${escape(item.id)}">${poster(item,'',true)}${viewingRibbon(item,null,'watched')}<strong>${escape(item.name)}</strong><small>${row.kind==='episode'?`T${Number(row.season)} · E${Number(row.episode)} · `:''}${escape(historyDate(row))}</small></button>`;}).join('')}</div>`:`<div class="home-empty-state"><span aria-hidden="true">${icon('time-line',28)}</span><p>${historyState.importing?'Importando o histórico do Trakt… Os registros aparecem ao concluir.':historyState.error?escape(historyState.error):'Seu histórico de filmes e episódios aparece aqui.'}</p></div>`}`;$('#recent-see-all').onclick=()=>{historyYear='all';historyKind='all';historyMedia='';historyMode='history';historyDedicated=true;setTab('profile');};wireImages();}
 window.addEventListener('pointerup',()=>{if(resumePointer){resumePointer=false;resumeLastMotion=Date.now();}},{passive:true});
 window.addEventListener('pointercancel',()=>{if(resumePointer){resumePointer=false;resumeLastMotion=Date.now();}},{passive:true});
+let homeCascadePending=true;
+const homeRevealObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('revealed');homeRevealObserver.unobserve(entry.target);}},{rootMargin:'60px'}):null;
+const homeMotionObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries)entry.target.classList.toggle('motion-paused',!entry.isIntersecting);}):null;
+function wireHomeMotion(){
+ const sections=[...main.querySelectorAll(':scope > section')];
+ sections.forEach((section,index)=>section.style.setProperty('--i',Math.min(index,8)));
+ main.classList.toggle('home-enter',homeCascadePending);
+ homeCascadePending=false;
+ for(const section of sections){
+  if(homeRevealObserver&&section.getBoundingClientRect().top>innerHeight){section.classList.add('reveal-pending');homeRevealObserver.observe(section);}
+ }
+ if(homeMotionObserver)for(const node of main.querySelectorAll('.capture-hero,.resume-card'))homeMotionObserver.observe(node);
+}
 function home() {
   const rail=$('#nuvio-home .resume-rail:not(.expanded)');if(rail){if(resumeInMotion()){deferResumeRefresh(true);return;}resumeHomeOffset=rail.scrollLeft;}
  const pending=items.filter(item=>item.status==='watchlist'&&!item.watchedEpisodes);
- main.innerHTML=`<section class="capture-hero" id="home-capture"><div class="capture-editorial"><h1>Que filme é esse?</h1><p>Descubra o título pela capa.</p><button class="primary" id="hero-scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>Fotografar capa</button></div><div class="capture-emblem" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce)" srcset="brand-still.webp"><source type="image/webp" srcset="brand-loop.webp"><img src="brand-mark.png" alt=""></picture></div></section><section id="nuvio-home"></section><section id="home-viewing"></section><section class="home-watchlist" id="home-watchlist"><div id="home-library-load">${libraryLoadNotice()}</div><div class="section-heading"><div><h2>Começar a assistir</h2></div><button id="see-all">${pending.length?`Ver todos · ${pending.length}`:'Seu catálogo'}</button></div>${pending.length?horizontalGrid(pending.slice(0,12)):libraryLoad!=='ready'?'':'<p class="home-empty muted">Salve filmes e séries para encontrar aqui depois.</p><button class="secondary" id="empty-search">Buscar título</button>' }</section><section id="series-home" ${homeSections.series===false?'hidden':''}></section><section class="calendar-preview" id="home-calendar"></section><section id="home-recommendations" ${homeSections.recommendations===false?'hidden':''}><div class="section-heading"><div><h2>Para você</h2></div><button id="home-discover">Explorar</button></div><div id="home-recommendation-grid"></div></section><section id="recent-history" ${homeSections.recent===false?'hidden':''}></section>${viewingLegend()}<button class="home-sync" id="home-sync"><span class="sync-dot ${nuvioState.error||traktState.error?'pending':''}" aria-hidden="true"></span>${nuvioState.error||traktState.error?'Sincronização precisa de atenção':nuvioState.active?'Nuvio conectado':traktState.connected?'Trakt conectado':'Lista salva neste aparelho'}<span aria-hidden="true">${icon('arrow-right-s-line')}</span></button>`;
+ main.innerHTML=`<section class="capture-hero" id="home-capture"><div class="capture-editorial"><h1>Que filme é esse?</h1><p>Descubra o título pela capa.</p><button class="primary" id="hero-scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>Fotografar capa</button></div><div class="capture-emblem" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce)" srcset="brand-still.webp"><source type="image/webp" srcset="brand-loop.webp"><img src="brand-mark.png" alt=""></picture></div></section><section id="nuvio-home"></section><section id="home-viewing"></section><section class="home-watchlist" id="home-watchlist"><div id="home-library-load">${libraryLoadNotice()}</div><div class="section-heading"><div><h2>Começar a assistir</h2></div><button class="section-action" id="see-all">${pending.length?`Ver todos · ${pending.length}`:'Ver todos'}${icon('arrow-right-s-line',16)}</button></div>${pending.length?horizontalGrid(pending.slice(0,12)):libraryLoad!=='ready'?'':'<div class="home-empty-state"><span aria-hidden="true">'+icon('bookmark-line',28)+'</span><p>Salve filmes e séries para encontrar aqui depois.</p><button class="secondary" id="empty-search">Buscar título</button></div>' }</section><section id="series-home" ${homeSections.series===false?'hidden':''}></section><section class="calendar-preview" id="home-calendar"></section><section id="home-recommendations" ${homeSections.recommendations===false?'hidden':''}><div class="section-heading"><div><h2>Para você</h2></div><button class="section-action" id="home-discover">Ver todos${icon('arrow-right-s-line',16)}</button></div><div id="home-recommendation-grid"></div></section><section id="recent-history" ${homeSections.recent===false?'hidden':''}></section><button class="home-sync" id="home-sync"><span class="sync-dot ${nuvioState.error||traktState.error?'pending':''}" aria-hidden="true"></span>${nuvioState.error||traktState.error?'Sincronização precisa de atenção':nuvioState.active?'Nuvio conectado':traktState.connected?'Trakt conectado':'Lista salva neste aparelho'}<span aria-hidden="true">${icon('arrow-right-s-line')}</span></button>`;
  $('#hero-scan').onclick=()=>{setTab('scan');if(native)$('#take-photo').click();};$('#see-all').onclick=()=>{filter='watchlist';setTab('library');};$('#home-discover').onclick=()=>{discoveryMode='recommend';setTab('discover');};$('#home-sync').onclick=()=>setTab('connect');
  if($('#empty-search'))$('#empty-search').onclick=()=>{setTab('library');$('#query').focus();};
  wireCards(pending);renderSeriesSections();renderNuvioSections();renderHomeRecommendations();
  renderRecentHistory();loadRecentHistory();
  const area=$('#home-recommendations');if(typeof IntersectionObserver==='function'){const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();loadHomeRecommendations();}},{rootMargin:'100px'});observer.observe(area);}else loadHomeRecommendations();
+ wireHomeMotion();
 }
 function renderHomeRecommendations(){
  const target=$('#home-recommendation-grid');if(!target)return;
@@ -1031,7 +1048,7 @@ function renderSeriesSections(){
   const position=window.scrollY;
   const homeSection=$('#series-home');if(homeSection){
    const rows=seriesRows();seriesResults=rows.map(row=>row.item);
-   homeSection.innerHTML=rows.length?`<div class="section-heading"><div><h2>${nuvioState.active?'Suas séries':'Próximos episódios'}</h2></div><button id="see-series">Ver todas</button></div><div class="poster-rail series-rail">${rows.slice(0,12).map(({item,headline,detail,state})=>`<button class="poster-card" data-series-id="${escape(item.id)}">${poster({...item,name:titleName(item)})}<span class="home-series-copy">${viewingRibbon(item,state)}<strong>${escape(titleName(item))}</strong><span class="series-status">${escape(headline)}</span><small>${escape(detail)}</small></span></button>`).join('')}</div>`:'';
+   homeSection.innerHTML=rows.length?`<div class="section-heading"><div><h2>${nuvioState.active?'Suas séries':'Próximos episódios'}</h2></div><button class="section-action" id="see-series">Ver todos${icon('arrow-right-s-line',16)}</button></div><div class="poster-rail series-rail">${rows.slice(0,12).map(({item,headline,detail,state})=>`<button class="poster-card" data-series-id="${escape(item.id)}">${poster({...item,name:titleName(item)})}<span class="home-series-copy">${viewingRibbon(item,state)}<strong>${escape(titleName(item))}</strong><span class="series-status">${escape(headline)}</span><small>${escape(detail)}</small></span></button>`).join('')}</div>`:'';
    if($('#see-series'))$('#see-series').onclick=()=>{discoveryMode='series';setTab('discover');};
   }
   const section=$('#series-discovery');if(section)section.innerHTML=seriesContent();
@@ -1586,7 +1603,36 @@ window.CenaManualEpisodeResult=result=>{
  for(const [key,pending] of episodePending){if(pending.request!==result.requestId)continue;episodePending.delete(key);const data=manualEpisodes(),record=data[key];if(record){if(result.ok)record[pending.dest.toLowerCase()]=true;record.message=result.ok?'Confirmado no '+pending.dest:result.error||'Envio não confirmado. Tente novamente.';storage.setItem(manualEpisodeKey,JSON.stringify(data));}refreshEpisodeManager();break;}
 };
 function detailFacts(item){return `${item.runtime ? `<p><strong>Duração:</strong> ${escape(item.runtime)}</p>` : ''}${item.directors?.length ? `<p><strong>Direção:</strong> ${escape(item.directors.join(', '))}</p>` : ''}${item.cast?.length ? `<p><strong>Elenco:</strong> ${escape(item.cast.slice(0,12).join(', '))}</p>` : ''}${item.detailError ? `<p role="alert">${escape(item.detailError)}</p>` : ''}`;}
+let detailPosterTransition=false;
 function showDetail(item, enriched = false, capture = null) {
+  // P6: pôster→ficha com View Transition quando há capa de origem e
+  // suporte; sem suporte ou reduced-motion, o fade de 210ms de sempre.
+  const dialog=$('#detail');
+  const openerImg=!dialog.open&&document.activeElement?.querySelector?.('.poster-art > img,.diary-art img');
+  if(item&&openerImg&&typeof document.startViewTransition==='function'
+    &&matchMedia('(prefers-reduced-motion: no-preference)').matches){
+    openerImg.style.viewTransitionName='cena-poster';
+    detailPosterTransition=true;
+    const transition=document.startViewTransition(()=>{openerImg.style.viewTransitionName='';showDetailContent(item,enriched,capture);});
+    transition.finished.finally(()=>{detailPosterTransition=false;openerImg.style.viewTransitionName='';});
+    return;
+  }
+  showDetailContent(item,enriched,capture);
+}
+function closeDetail(){
+  const dialog=$('#detail');if(!dialog.open)return;
+  const detailImg=dialog.querySelector('.detail-top .poster-art > img');
+  const openerImg=detailOpener?.isConnected&&detailOpener.querySelector?.('.poster-art > img,.diary-art img');
+  if(detailImg&&openerImg&&typeof document.startViewTransition==='function'
+    &&matchMedia('(prefers-reduced-motion: no-preference)').matches){
+    detailImg.style.viewTransitionName='cena-poster';
+    const transition=document.startViewTransition(()=>{dialog.close();detailImg.style.viewTransitionName='';openerImg.style.viewTransitionName='cena-poster';});
+    transition.finished.finally(()=>{detailImg.style.viewTransitionName='';openerImg.style.viewTransitionName='';});
+    return;
+  }
+  dialog.close();
+}
+function showDetailContent(item, enriched = false, capture = null) {
   if (!item) return;
   const dialog=$('#detail');
   if(!dialog.open)detailOpener=document.activeElement;
@@ -1653,6 +1699,8 @@ function showDetail(item, enriched = false, capture = null) {
   renderSeriesSections();renderTitleHistory(item);if(item.type==='series')mountEpisodeManager(item);
   if(typeof window.CenaAndroid?.historyState==='function')window.CenaAndroid.historyState();
   wireImages();
+  const detailImg=$('#detail-content .detail-top .poster-art > img');
+  if(detailImg&&detailPosterTransition)detailImg.style.viewTransitionName='cena-poster';
   if (!$('#detail').open) { $('#detail').showModal(); $('#detail').scrollTop = 0; window.CenaSaveSession?.(); }
   mountSynopsis(item,!enriched);
   restoreFocus();
@@ -1844,11 +1892,13 @@ new MutationObserver(()=>{
   if(brandScanQueued)return;brandScanQueued=true;
   requestAnimationFrame(()=>{brandScanQueued=false;watchBrandLoops();});
 }).observe(document.body,{childList:true,subtree:true});
-document.addEventListener('visibilitychange',()=>{for(const picture of brandLoops.keys())syncBrandLoop(picture);});
+document.addEventListener('visibilitychange',()=>{document.documentElement.classList.toggle('motion-hidden',document.hidden);for(const picture of brandLoops.keys())syncBrandLoop(picture);});
+addEventListener('scroll',()=>document.body.classList.toggle('scrolled',scrollY>8),{passive:true});
 brandMotion.addEventListener?.('change',()=>{for(const picture of brandLoops.keys())syncBrandLoop(picture);});
 if(document.readyState==='complete')requestAnimationFrame(animateBrand);
 else window.addEventListener('load',()=>requestAnimationFrame(animateBrand),{once:true});
-$('#detail .close').onclick = () => $('#detail').close();
+$('#detail .close').onclick = () => closeDetail();
+$('#detail').addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
 $('#detail').addEventListener('close',()=>{
   synopsisView++;similarTicket++;localAI.cancel();refreshCurrentView();window.CenaSaveSession?.();
   const prior=detailOpener;detailOpener=null;
@@ -1857,7 +1907,7 @@ $('#detail').addEventListener('close',()=>{
     main.querySelector(`[data-id="${CSS.escape(prior.dataset.id)}"][data-type="${CSS.escape(prior.dataset.type)}"]`)?.focus({preventScroll:true});
   }
 });
-$('#detail').onclick = event => { if (event.target === $('#detail')) { const r = $('#detail').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('#detail').close(); } };
+$('#detail').onclick = event => { if (event.target === $('#detail')) { const r = $('#detail').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeDetail(); } };
 if (stored?.id && stored?.writeToken) connection = { id: stored.id, writeToken: stored.writeToken, manifestUrl: stored.manifestUrl };
 if(remoteScope())items=remoteLibrary.read(remoteScope()).items||[];
 remoteChanged();

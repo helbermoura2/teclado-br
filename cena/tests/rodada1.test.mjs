@@ -436,3 +436,52 @@ test('Rodada 2: ícones Remix vendorizados, glifo de ação aposentado', async (
   assert.match(icons, /watched: 'check-line'/);
   assert.match(icons, /progress: 'time-line'/);
 });
+
+// ---- Home viva (0.28.40): P1–P12 aprovados pelo Helber ----
+
+test('Home viva: camada de movimento ligada, guardas de pausa e reduced-motion', async () => {
+  const [home, index, app] = await Promise.all([
+    web('home.css'), web('index.html'), web('app.js')]);
+  assert.ok(index.indexOf('editorial.css') > -1 &&
+    index.indexOf('editorial.css') < index.indexOf('home.css'),
+    'home.css fora da ordem de carga');
+  for (const marker of ['home-rise', 'reveal-pending', 'hero-breathe',
+    'resume-kenburns', 'progress-grow', 'poster-settle', 'cena-poster',
+    'diary-from-right', 'section-action', 'home-empty-state',
+    'camera-halo', 'motion-paused', 'motion-hidden',
+    'prefers-reduced-motion']) {
+    assert.ok(home.includes(marker), `home.css sem ${marker}`);
+  }
+  // Movimento contínuo pausa fora da tela e com aba oculta.
+  assert.match(app, /homeMotionObserver/);
+  assert.match(app, /motion-hidden/);
+  // Cascata só na entrada/troca de aba: refresh não repete.
+  assert.match(app, /homeCascadePending=true/);
+  assert.match(app, /homeCascadePending=false/);
+});
+
+test('Home viva: cabeçalho único, legenda aposentada da home, % real', async () => {
+  const app = await web('app.js');
+  for (const old of ['Ver histórico', 'id="see-series">Ver todas', '>Explorar<', 'Seu catálogo']) {
+    assert.ok(!app.includes(old), `cabeçalho antigo voltou: ${old}`);
+  }
+  assert.ok((app.match(/section-action/g) || []).length >= 5,
+    'cabeçalho único sem ações suficientes');
+  // P12: a legenda sai da home (a Minha lista mantém a dela).
+  const homeFn = app.slice(app.indexOf('function home()'),
+    app.indexOf('function renderHomeRecommendations()'));
+  assert.ok(!homeFn.includes('viewingLegend()'), 'Legenda das barras voltou à home');
+  // P3: percentual exibido é o valor real calculado, com barra animada.
+  assert.match(app, /resume-percent">\$\{percent\}%/);
+  assert.match(app, /--p:\$\{percent\}%/);
+  // Ribbon forma + rótulo também no update.
+  assert.match(app, /ribbonIcons\[color\]/);
+});
+
+test('Home viva: pôster→ficha com View Transition e fallback', async () => {
+  const app = await web('app.js');
+  assert.match(app, /startViewTransition/);
+  assert.match(app, /viewTransitionName='cena-poster'/);
+  assert.match(app, /prefers-reduced-motion: no-preference/);
+  assert.match(app, /function closeDetail\(\)/);
+});

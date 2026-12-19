@@ -52,6 +52,10 @@ with ZipFile(apk) as archive:
     assert 'Remix Icon v4.8.0' in archive.read('assets/icons.js').decode()
     assert 'Apache License' in archive.read('assets/icons/LICENSE-remixicon.txt').decode()
     assert 'CENA Vision' in archive.read('assets/editorial.css').decode(), 'The new design must be included in the signed APK'
+    # Home viva (0.28.40): camada de movimento embarcada e ligada no index.
+    assert 'assets/home.css' in archive.namelist()
+    assert 'home.css' in index and index.index('editorial.css') < index.index('home.css')
+    assert 'prefers-reduced-motion' in archive.read('assets/home.css').decode()
     identification = archive.read('assets/identify-cover.js').decode()
     assert 'compareCovers' in app and 'coverInput(result)' in app
     assert 'result.title' in identification and 'result.phrases' in identification
