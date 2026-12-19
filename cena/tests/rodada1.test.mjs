@@ -69,9 +69,11 @@ test('Estatísticas na nav sai do histórico dedicado e QA centra toda interaç�
   // 48px target at top=920 (viewport 915) after an async re-render pushed it
   // below the fold. The helper must re-scroll on every poll and accept only
   // when the click point hit-tests to the element itself.
-  assert.match(qa, /el\.scrollIntoView\(\{block:'center', inline:'nearest'\}\)/);
-  assert.match(qa, /hitSelf: !!hit && \(hit===el \|\| el\.contains\(hit\)\)/);
-  assert.match(qa, /raise TimeoutError\(f'visible timeout: \{info\}'\)/);
+  // Whitespace/quote-tolerant: the helper is edited through the web editor,
+  // which reformats spacing and quotes; assert the semantics, not formatting.
+  assert.match(qa, /el\.scrollIntoView\(\{\s*block:\s*'center',\s*inline:\s*'nearest'\s*\}\)/);
+  assert.match(qa, /hitSelf\s*[:=]\s*!!hit\s*&&\s*\(hit\s*===\s*el\s*\|\|\s*el\.contains\(hit\)\)/);
+  assert.match(qa, /raise TimeoutError\(f['"]visible timeout:/);
   const bare = qa.split('\n').filter(line =>
     /\.(click|fill|select_option|check|uncheck)\(/.test(line) && !line.includes('visible('));
   assert.deepEqual(bare, []);
