@@ -77,7 +77,7 @@ jobs:
           arch: x86_64
           target: google_apis
           emulator-boot-timeout: 180
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 4096 -partition-size 8192
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 3072 -partition-size 8192
           disable-animations: true
           working-directory: cena/android
           script: |
