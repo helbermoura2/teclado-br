@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -31,15 +32,23 @@ class AssetsUpgradeTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals("app.cena.mobile", context.packageName)
         assertEquals("update", File(context.filesDir, "legacy-update-marker.txt").readText().trim())
-        assertEquals("0.28.33", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
+        // Expected version derives from the single source of truth bundled in
+        // the APK (web/version.json, also read by Gradle for versionName/Code).
+        // Never hardcode it here: the 0.28.37 publication failed because this
+        // test still expected 0.28.33.
+        val bundled = JSONObject(context.assets.open("version.json").bufferedReader().readText())
+        val version = bundled.getString("name")
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+        assertEquals(version, installed.versionName)
+        assertEquals(bundled.getLong("code"), installed.longVersionCode)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val deadline = android.os.SystemClock.uptimeMillis()+15000
             while (!evaluate(scenario, "typeof window.CenaNativeResult").contains("function")) {
                 assertTrue(android.os.SystemClock.uptimeMillis()<deadline)
                 Thread.sleep(200)
             }
-            assertTrue(evaluate(scenario, "location.pathname").contains("/cena-0.28.33/"))
-            assertTrue(evaluate(scenario, "document.querySelector('#app-version').textContent").contains("0.28.33"))
+            assertTrue(evaluate(scenario, "location.pathname").contains("/cena-$version/"))
+            assertTrue(evaluate(scenario, "document.querySelector('#app-version').textContent").contains(version))
             assertTrue(evaluate(scenario, "typeof window.CenaStremioResult").contains("function"))
             evaluate(scenario, "document.querySelector('#profile-shortcut').click(); true")
             assertTrue(evaluate(scenario, "document.querySelector('#stremio-connect') !== null").contains("true"))

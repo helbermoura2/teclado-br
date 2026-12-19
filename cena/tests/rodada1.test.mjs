@@ -131,3 +131,20 @@ test('Logo animado: loop no cabeçalho e na Home, still só em reduced-motion', 
   assert.ok(!a11y.includes("to_have_attribute('src', 'brand-still.webp')"));
   assert.match(a11y, /currentSrc\.endsWith\('\/brand-still\.webp'\)/);
 });
+
+test('Upgrade Android deriva a versão de version.json, sem literal velho', async () => {
+  // The 0.28.37 publication failed in AssetsUpgradeTest: it hardcoded
+  // 0.28.33 while the app was 0.28.37 (and the emulator then timed out).
+  // The single source of truth is web/version.json, bundled in the APK
+  // assets and read by Gradle; the instrumented test must derive from it.
+  const upgrade = await readFile(
+    new URL('../android/app/src/androidTest/java/app/cena/AssetsUpgradeTest.kt', import.meta.url),
+    'utf8',
+  );
+  const code = upgrade.replace(/\/\/.*$/gm, '');
+  assert.ok(!/\b\d+\.\d+\.\d+\b/.test(code), 'versão hardcoded no teste de upgrade');
+  assert.match(upgrade, /assets\.open\("version\.json"\)/);
+  assert.match(upgrade, /assertEquals\(version, installed\.versionName\)/);
+  assert.match(upgrade, /assertEquals\(bundled\.getLong\("code"\), installed\.longVersionCode\)/);
+  assert.match(upgrade, /contains\("\/cena-\$version\/"\)/);
+});
