@@ -24,3 +24,6 @@ Loop da IA em um toque (tópicos 28+29) e Capturar com teatro honesto
   Correto vira primário; Errado grava veto persistente local para aquela
   capa (`cena.cover-veto.v1`, com Desfazer) e o título não volta para a
   mesma capa. Apagar memória das capturas apaga confirmações e vetos.
+- **Configurar Trakt resiliente:** o painel renderiza antes das montagens
+  opcionais de Conexões e um estado nativo tardio não fecha a configuração
+  aberta nem apaga o Client ID digitado.

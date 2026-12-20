@@ -626,3 +626,22 @@ test('Loop/Capturar: feedback no cartão, perfil editável, etapas e selo', asyn
   assert.match(app, /captureMemory\.veto\(capture\.reading,item\)/);
   assert.match(app, /id="scan-clear"/);
 });
+
+// Regressão 0.28.46: estado Trakt tardio fechava o details de configuração
+// e apagava o Client ID, escondendo o botão Salvar cadastro.
+test('Conexões: configurar Trakt não fecha nem some com estado tardio', async () => {
+  const app = await web('app.js');
+  assert.match(app, /id="trakt-config-details"/);
+  assert.match(app, /id="trakt-config-summary"/);
+  assert.match(app, /const configOpen = panel\.querySelector\('#trakt-config-details'\)\?\.open/);
+  assert.match(app, /const clientId = panel\.querySelector\('#trakt-client-id'\)\?\.value/);
+  assert.match(app, /if \(details && configOpen\) details\.open = true/);
+  assert.match(app, /if \(input && clientId\) input\.value = clientId/);
+  // Painel Trakt renderiza antes das montagens opcionais de Conexões e a
+  // contagem da memória das capturas não pode derrubar a tela.
+  const local = app.slice(app.indexOf('function localConnection()'));
+  assert.ok(local.indexOf('renderTraktPanel();') > -1 &&
+    local.indexOf('renderTraktPanel();') < local.indexOf('mountNuvioCopy'),
+    'Trakt renderiza depois das montagens opcionais');
+  assert.match(local, /try \{ captureMemoryCount = captureMemory\.size\(\) \+ captureMemory\.vetoSize\(\); \} catch \{\}/);
+});
