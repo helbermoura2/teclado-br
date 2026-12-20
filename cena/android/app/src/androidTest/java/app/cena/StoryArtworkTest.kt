@@ -40,7 +40,10 @@ class StoryArtworkTest {
             // saved screen session on another tab (scan/connect), and the
             // reload would restore that tab, so the home poster card never
             // appears. Go home and clear the session before seeding.
-            evaluate(scenario,"document.querySelector('nav [data-tab=home]')?.click();localStorage.removeItem('cena.screen-session.v1');localStorage.setItem('cena.connection.v1',JSON.stringify({apiBase:'local'}));localStorage.setItem('cena.local.items.v1',JSON.stringify([{id:'tt0253474',type:'movie',name:'The Pianist',year:'2002',status:'watchlist',poster:'https://images.metahub.space/poster/medium/tt0253474/img'}]));location.reload();true")
+            // cena.local.items.v1 is a managed key: the native SQLite
+            // store wins over localStorage, so seed through the bridge
+            // too or a previous test's items silently replace the seed.
+            evaluate(scenario,"document.querySelector('nav [data-tab=home]')?.click();localStorage.removeItem('cena.screen-session.v1');localStorage.setItem('cena.connection.v1',JSON.stringify({apiBase:'local'}));const seed=JSON.stringify([{id:'tt0253474',type:'movie',name:'The Pianist',year:'2002',status:'watchlist',poster:'https://images.metahub.space/poster/medium/tt0253474/img'}]);localStorage.setItem('cena.local.items.v1',seed);window.CenaAndroid?.dataPut?.('cena.local.items.v1',seed);location.reload();true")
             until(scenario,"typeof window.CenaStoryArtworkResult==='function' && document.querySelector('.poster-card[data-id=tt0253474]')!==null")
             evaluate(scenario,"document.querySelector('.poster-card[data-id=tt0253474]').click();true")
             until(scenario,"document.querySelector('#share-title')!==null")

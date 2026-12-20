@@ -175,6 +175,9 @@ test('Testes Android: título da Capturar atual e sessão isolada entre testes',
   const beforeSeed = story.slice(0, seed);
   assert.match(beforeSeed, /nav \[data-tab=home\]/);
   assert.match(beforeSeed, /localStorage\.removeItem\('cena\.screen-session\.v1'\)/);
+  // Items are a managed key (native SQLite wins over localStorage), so
+  // the seed must also go through the bridge.
+  assert.match(story, /dataPut\?\.\('cena\.local\.items\.v1',seed\)/);
 });
 
 test('Script do emulador: nenhum adb sem timeout, diagnóstico nunca congela o job', async () => {
