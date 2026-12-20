@@ -28,6 +28,7 @@ import {RatingsResolver,imdbLabel} from './ratings.js';
 import {SimilarEngine,buildLocalSelectionPrompt,validateLocalSelection,mergeRefinement} from './similar.js';
 import {createLocalAI} from './local-ai.js';
 import {RecommendationEngine,genreLabel} from './recommendations.js';
+import {groupRecommendations} from './discover.js';
 import {seriesSummary} from './series-view.js';
 import {receiveStoryArtwork} from './story-artwork.js';
 import {createStremioPanel} from './stremio-panel.js';
@@ -867,7 +868,7 @@ function seriesBadges(item){
 function poster(item, badge = '', showRating = false, showStreaming = true) {
   const key=`${item.type}:${item.id}`;artworkModels.set(key,item);
   const image=artworkResolver.peek(item)||titleArtwork(item,item.poster);
-  return `<span class="poster-art" data-artwork-key="${escape(key)}">${image?`<img src="${escape(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}<span class="fallback">${escape(item.name)}</span>${badge ? `<span class="badge">${escape(badge)}</span>` : ''}${showRating?scoreMarkup(item):''}${showStreaming?streamBadge(key):''}</span>`;
+  return `<span class="poster-art" data-artwork-key="${escape(key)}">${image?`<img src="${escape(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}<span class="fallback">${escape(item.name)}</span>${badge ? (String(badge).startsWith('#')?`<span class="top-rank" aria-label="Posição ${escape(String(badge).slice(1))}">${escape(String(badge).slice(1))}</span>`:`<span class="badge">${escape(badge)}</span>`) : ''}${showRating?scoreMarkup(item):''}${showStreaming?streamBadge(key):''}</span>`;
 }
 function viewingStatus(item,row,activity){
  if(activity==='progress')return {color:'orange',label:'Em andamento'};
@@ -1139,7 +1140,7 @@ function renderSeriesSections(){
 function discover(){
   if(highlightView){const type=highlightView;const rows=highlightsResults.filter(item=>item.type===type);main.innerHTML=`<div class="discovery-list-heading"><button class="secondary" id="highlights-back" aria-label="Voltar">${icon('arrow-left-line')}</button><div><h1>${type==='movie'?'Filmes em destaque':'Séries em destaque'}</h1><p class="muted">Catálogo Cinemeta</p></div></div>${rows.length?grid(rows):'<p class="muted">Nenhum título disponível agora.</p>'}`;$('#highlights-back').onclick=()=>window.CenaBack();wireImages();return;}
   if(topRatedView){const type=topRatedView;const rows=topRatedResults.filter(item=>item.type===type);main.innerHTML=`<div class="discovery-list-heading"><button class="secondary" id="top-rated-back" aria-label="Voltar">${icon('arrow-left-line')}</button><div><h1>${type==='movie'?'100 melhores filmes':'100 melhores séries'}</h1><p class="muted">Nota IMDb via Cinemeta</p></div></div>${rows.length?grid(rows):'<p class="muted">Nenhum título disponível agora.</p>'}`;$('#top-rated-back').onclick=()=>window.CenaBack();wireImages();return;}
-  main.innerHTML=`<h1>Descobrir</h1><div class="chips"><button class="chip ${discoveryMode==='recommend'?'selected':''}" data-discovery-mode="recommend">Para você</button><button class="chip ${discoveryMode==='series'?'selected':''}" data-discovery-mode="series">Suas séries</button></div>${discoveryMode==='series'?'<section id="series-discovery"></section><section class="panel" id="calendar-panel"></section>':`<section id="discovery-highlights" aria-label="Destaques"></section><section id="discovery-top-rated" aria-label="100 melhores"></section><p class="muted">Novas histórias a partir do que você gosta. Abra um título para dar seu feedback.</p><details class="recommendation-explanation"><summary>Como as sugestões funcionam</summary><p class="muted">Gêneros, temas, elenco, assistidos e suas notas ajudam nas escolhas. Gostei reforça seu gosto; Não combina e Já assisti retiram o título das próximas sugestões.</p></details><div class="chips"><button class="chip ${discoveryFilter==='all'?'selected':''}" data-discovery-filter="all">Tudo</button><button class="chip ${discoveryFilter==='movie'?'selected':''}" data-discovery-filter="movie">Filmes</button><button class="chip ${discoveryFilter==='series'?'selected':''}" data-discovery-filter="series">Séries</button></div><div class="actions"><button class="secondary" id="refresh-recommendations">Mostrar outras sugestões</button></div><div id="recommendation-status" class="muted" role="status"></div><div id="recommendation-grid"></div><p class="muted">Abra uma indicação para ver detalhes e adicionar a Quero assistir. Com o Trakt conectado, ela segue para sua lista usada no Nuvio.</p>`}`;
+  main.innerHTML=`<h1>Descobrir</h1><div class="chips discover-chips"><button class="chip ${discoveryMode==='recommend'?'selected':''}" data-discovery-mode="recommend">Para você</button><button class="chip ${discoveryMode==='series'?'selected':''}" data-discovery-mode="series">Suas séries</button></div>${discoveryMode==='series'?'<section id="series-discovery"></section><section class="panel" id="calendar-panel"></section>':`<section id="discovery-highlights" aria-label="Destaques"></section><section id="discovery-top-rated" aria-label="100 melhores"></section><p class="muted">Novas histórias a partir do que você gosta. Abra um título para dar seu feedback.</p><details class="recommendation-explanation"><summary>Como as sugestões funcionam</summary><p class="muted">Gêneros, temas, elenco, assistidos e suas notas ajudam nas escolhas. Gostei reforça seu gosto; Não combina e Já assisti retiram o título das próximas sugestões.</p></details><div class="chips discover-chips"><button class="chip ${discoveryFilter==='all'?'selected':''}" data-discovery-filter="all">Tudo</button><button class="chip ${discoveryFilter==='movie'?'selected':''}" data-discovery-filter="movie">Filmes</button><button class="chip ${discoveryFilter==='series'?'selected':''}" data-discovery-filter="series">Séries</button></div><div class="actions"><button class="secondary" id="refresh-recommendations">Mostrar outras sugestões</button></div><div id="recommendation-status" class="muted" role="status"></div><div id="recommendation-grid"></div><p class="muted">Abra uma indicação para ver detalhes e adicionar a Quero assistir. Com o Trakt conectado, ela segue para sua lista usada no Nuvio.</p>`}`;
   document.querySelectorAll('[data-discovery-mode]').forEach(button=>button.onclick=()=>{discoveryMode=button.dataset.discoveryMode;discover();});
   document.querySelectorAll('[data-discovery-filter]').forEach(button=>button.onclick=()=>{discoveryFilter=button.dataset.discoveryFilter;discover();});
   renderSeriesSections();
@@ -1149,7 +1150,7 @@ function discover(){
 function renderHighlights(){
  const target=$('#discovery-highlights');if(!target)return;
  if(!highlightsResults.length){target.innerHTML=highlightsPending?skeletonGrid('Carregando destaques…',true):'<p class="muted">Destaques indisponíveis agora. <button class="highlight-retry">Tentar novamente</button></p>';target.querySelector('.highlight-retry')?.addEventListener('click',()=>loadHighlights(true));return;}
- target.innerHTML=['movie','series'].map(type=>{const rows=highlightsResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'Filmes em destaque':'Séries em destaque'}</h2><button data-highlight-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Destaques do catálogo Cinemeta</p>'+(highlightsStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
+ target.innerHTML=['movie','series'].map(type=>{const rows=highlightsResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'Filmes em destaque':'Séries em destaque'}</h2><button class="section-action" data-highlight-type="${type}">Ver todos${icon('arrow-right-s-line',16)}</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Destaques do catálogo Cinemeta</p>'+(highlightsStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
  target.querySelectorAll('[data-highlight-type]').forEach(button=>button.onclick=()=>{discoveryScroll=window.scrollY;discoveryRailOffsets=[...target.querySelectorAll(".poster-rail")].map(rail=>rail.scrollLeft);highlightView=button.dataset.highlightType;discover();window.scrollTo(0,0);});wireImages();
 }
 async function loadHighlights(force=false){
@@ -1160,7 +1161,7 @@ async function loadHighlights(force=false){
 function renderTopRated(){
  const target=$('#discovery-top-rated');if(!target)return;
  if(!topRatedResults.length){target.innerHTML=topRatedPending?skeletonGrid('Carregando os 100 melhores…',true):'<p class="muted">Os 100 melhores estão indisponíveis agora. <button class="top-rated-retry">Tentar novamente</button></p>';target.querySelector('.top-rated-retry')?.addEventListener('click',()=>loadTopRated(true));return;}
- target.innerHTML=['movie','series'].map(type=>{const rows=topRatedResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'100 melhores filmes':'100 melhores séries'}</h2><button data-top-rated-type="${type}">Ver todos</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Nota IMDb via Cinemeta</p>'+(topRatedStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
+ target.innerHTML=['movie','series'].map(type=>{const rows=topRatedResults.filter(item=>item.type===type);if(!rows.length)return '';return `<section class="highlights-section" data-catalog-type="${type}"><div class="section-heading"><h2>${type==='movie'?'100 melhores filmes':'100 melhores séries'}</h2><button class="section-action" data-top-rated-type="${type}">Ver todos${icon('arrow-right-s-line',16)}</button></div>${horizontalGrid(rows.slice(0,12))}</section>`;}).join('')+'<p class="highlight-source">Nota IMDb via Cinemeta</p>'+(topRatedStale?'<p class="notice">Não consegui atualizar. Mostrando o catálogo salvo.</p>':'');
  target.querySelectorAll('[data-top-rated-type]').forEach(button=>button.onclick=()=>{discoveryScroll=window.scrollY;discoveryRailOffsets=[...document.querySelectorAll('#discovery-highlights .poster-rail, #discovery-top-rated .poster-rail')].map(rail=>rail.scrollLeft);topRatedView=button.dataset.topRatedType;discover();window.scrollTo(0,0);});wireImages();
 }
 async function loadTopRated(force=false){
@@ -1180,18 +1181,36 @@ function renderRecommendations(){
 }
 function patchRecommendationCards(target,rows){
  const current=new Map([...target.querySelectorAll('.poster-card')].map(card=>[card.querySelector('[data-artwork-key]')?.dataset.artworkKey,card]));
- let list=target.querySelector(':scope > .grid');
- if(!rows.length){if(!target.querySelector('.empty'))target.innerHTML=discoveryInfo?'<div class="empty"><p>Sem novas sugestões neste filtro.</p></div>':skeletonGrid('Preparando sugestões…');return;}
- if(!list){target.innerHTML='<div class="grid"></div>';list=target.firstElementChild;}
- let next=list.firstElementChild;
- for(const item of rows){
-  let card=current.get(`${item.type}:${item.id}`);current.delete(`${item.type}:${item.id}`);
-  if(!card){const template=document.createElement('template');template.innerHTML=grid([item],true);card=template.content.querySelector('.poster-card');}
-  updateViewingRibbon(card,item);
-  artworkModels.set(`${item.type}:${item.id}`,item);ratingModels.set(`${item.type}:${item.id}`,item);
-  const reason=card.querySelector('.recommendation-reason');if(reason&&reason.textContent!==item.recommendationReason)reason.textContent=item.recommendationReason;
-  if(card!==next)list.insertBefore(card,next);next=card.nextElementSibling;
+ if(!rows.length){
+  if(!target.querySelector('.discover-empty'))target.innerHTML=discoveryInfo?'<div class="empty discover-empty"><p>Sem novas sugestões neste filtro.</p><div class="actions"><button class="secondary" id="discover-empty-all">Ver tudo</button><button class="secondary" id="discover-empty-search">Buscar título</button></div></div>':skeletonGrid('Preparando sugestões…');
+  const all=target.querySelector('#discover-empty-all');if(all)all.onclick=()=>{discoveryFilter='all';discover();};
+  const search=target.querySelector('#discover-empty-search');if(search)search.onclick=()=>setTab('scan');
+  return;
  }
+ target.querySelector('.empty,.skeleton-grid')?.remove();
+ const shelves=groupRecommendations(rows);
+ const existing=new Map([...target.querySelectorAll(':scope > .recommendation-shelf')].map(section=>[section.dataset.shelfTitle,section]));
+ let nextSection=target.firstElementChild;
+ for(const shelf of shelves){
+  let section=existing.get(shelf.title);existing.delete(shelf.title);
+  if(!section){
+   section=document.createElement('section');section.className='recommendation-shelf';section.dataset.shelfTitle=shelf.title;
+   section.innerHTML=`<div class="section-heading"><h2>${escape(shelf.title)}</h2></div><div class="poster-rail"></div>`;
+  }
+  if(section!==nextSection)target.insertBefore(section,nextSection);
+  nextSection=section.nextElementSibling;
+  const rail=section.querySelector('.poster-rail');let next=rail.firstElementChild;
+  for(const item of shelf.items){
+   let card=current.get(`${item.type}:${item.id}`);current.delete(`${item.type}:${item.id}`);
+   if(!card){const template=document.createElement('template');template.innerHTML=grid([item],true);card=template.content.querySelector('.poster-card');}
+   updateViewingRibbon(card,item);
+   artworkModels.set(`${item.type}:${item.id}`,item);ratingModels.set(`${item.type}:${item.id}`,item);
+   const reason=card.querySelector('.recommendation-reason');if(reason&&reason.textContent!==item.recommendationReason)reason.textContent=item.recommendationReason;
+   if(card!==next)rail.insertBefore(card,next);next=card.nextElementSibling;
+  }
+  while(next){const stale=next;next=next.nextElementSibling;stale.remove();}
+ }
+ for(const section of existing.values())section.remove();
  for(const card of current.values())card.remove();
 }
 function tasteFingerprint(){return JSON.stringify(items.map(({id,type,status,watchedEpisodes})=>({id,type,status,watchedEpisodes})))+(storage.getItem('cena.story.notes.v1')||'')+(storage.getItem('cena.feedback.v1')||'');}

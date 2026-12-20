@@ -1,0 +1,46 @@
+/* Descobrir editorial (0.28.45): rank dourado com presença, prateleiras
+   por motivo, chips com fade nas bordas e vazio com saídas.
+   Só transform/opacity; reduced-motion desliga. */
+.poster-art .top-rank {
+  position: absolute;
+  left: 6px;
+  bottom: 2px;
+  z-index: 2;
+  font-family: var(--heading-font, Georgia, serif);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--rating-gold);
+  text-shadow: 0 2px 10px #000c, 0 0 2px #000;
+  pointer-events: none;
+}
+#main[data-screen=discover] .discover-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  padding-inline: 2px;
+}
+#main[data-screen=discover] .discover-chips::-webkit-scrollbar { display: none; }
+#main[data-screen=discover] .discover-chips .chip { flex: none; }
+.recommendation-shelf { margin: 22px 0 6px; }
+.recommendation-shelf .section-heading { margin: 0 0 12px; }
+.recommendation-shelf .section-heading h2 {
+  font-family: var(--heading-font, Georgia, serif);
+  font-size: var(--fs-h);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.recommendation-shelf .poster-rail {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+}
+.discover-empty { text-align: center; padding: 28px 20px; }
+.discover-empty p { color: var(--muted); font-size: var(--fs-meta); }
+.discover-empty .actions { justify-content: center; }
+.discover-empty .actions > * { flex: none; }
+@media (prefers-reduced-motion: reduce) {
+  .poster-art .top-rank { transition: none; }
+}

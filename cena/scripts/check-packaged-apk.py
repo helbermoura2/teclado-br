@@ -67,6 +67,12 @@ with ZipFile(apk) as archive:
     assert 'toast-undo' in archive.read('assets/states.css').decode()
     assert 'assets/states.js' in archive.namelist()
     assert 'TOAST_UNDO_MS' in archive.read('assets/states.js').decode()
+    # Descobrir editorial (0.28.45): camada e agrupamento embarcados.
+    assert 'assets/discover.css' in archive.namelist()
+    assert 'discover.css' in index and index.index('states.css') < index.index('discover.css')
+    assert 'top-rank' in archive.read('assets/discover.css').decode()
+    assert 'assets/discover.js' in archive.namelist()
+    assert 'groupRecommendations' in archive.read('assets/discover.js').decode()
     identification = archive.read('assets/identify-cover.js').decode()
     assert 'compareCovers' in app and 'coverInput(result)' in app
     assert 'result.title' in identification and 'result.phrases' in identification
