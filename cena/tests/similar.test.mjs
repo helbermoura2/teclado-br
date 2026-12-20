@@ -59,7 +59,7 @@ test('a mismatched metadata ID cannot lend its presidential plot to another titl
 });
 
 test('local prompts stay compact and validation rejects a candidate omitted from the model context',()=>{
- const many=Array.from({length:14},(_,i)=>({...presidential[0],id:'tt'+(9000000+i),name:'Presidential action '.repeat(15),description:presidential[0].description+'More details. '.repeat(100)}));const prompt=buildLocalSelectionPrompt(airForce,many,'mais ação com presidente dos EUA');const shown=JSON.parse(prompt.split('Candidatos: ')[1]);assert.equal(shown.length,12);assert.ok(prompt.length<6200);assert.ok(shown.every(row=>!row.summary||!row.evidence));const outside=many.find(row=>!shown.some(candidate=>candidate.id===row.id));assert.equal(validateLocalSelection(JSON.stringify([outside.id]),many,{seed:airForce,query:'mais ação com presidente dos EUA'}),null);
+ const many=Array.from({length:30},(_,i)=>({...presidential[0],id:'tt'+(9000000+i),name:'Presidential action '.repeat(15),description:presidential[0].description+'More details. '.repeat(100)}));const prompt=buildLocalSelectionPrompt(airForce,many,'mais ação com presidente dos EUA');const shown=JSON.parse(prompt.split('Candidatos: ')[1]);assert.equal(shown.length,24);assert.ok(prompt.length<12000);assert.ok(shown.every(row=>!row.summary||!row.evidence));const outside=many.find(row=>!shown.some(candidate=>candidate.id===row.id));assert.equal(validateLocalSelection(JSON.stringify([outside.id]),many,{seed:airForce,query:'mais ação com presidente dos EUA'}),null);
 });
 
 
@@ -92,12 +92,12 @@ test('The Diplomat finds political series when broad search and catalog lack can
  assert.deepEqual(focused.items.map(item=>item.id),['tt3501074']);
 });
 
-test('refinement returning a single pick is completed with honest local candidates up to nine',()=>{
+test('refinement returning a single pick is completed with honest local candidates up to ten',()=>{
  const pool=Array.from({length:12},(_,i)=>({id:`tt${3000000+i}`,type:'movie',name:`Pool ${i}`,recommendationReason:'Enredo: aventuras espaciais.'}));
  const merged=mergeRefinement([{...pool[2],recommendationReason:'Motivo do Gemini.'}],pool,{source:'gemini'});
- assert.equal(merged.length,9);assert.equal(merged[0].id,pool[2].id);assert.equal(merged[0].refinementSource,'gemini');
+ assert.equal(merged.length,10);assert.equal(merged[0].id,pool[2].id);assert.equal(merged[0].refinementSource,'gemini');
  assert.ok(merged.slice(1).every(item=>item.refinementSource==='catalog'&&item.id!==pool[2].id));
- assert.equal(new Set(merged.map(item=>item.id)).size,9);
+ assert.equal(new Set(merged.map(item=>item.id)).size,10);
 });
 test('saved titles do not dominate open candidates when explicitly included',()=>{
  const open={id:'tt4000001',type:'movie',name:'Open',genres:['Action','Fantasy'],description:'Samurai in feudal Japan.',year:'2010'};
@@ -110,3 +110,5 @@ test('retrieval pages deeper into the seed genres instead of only title-word sea
  await engine.find(airForce).catch(()=>{});
  assert.ok(urls.some(url=>url.includes('genre=Action&skip=100')));assert.ok(urls.some(url=>url.includes('genre=Thriller&skip=200')));
 });
+
+test('shelf holds ten and refinement completes honestly to ten',()=>{const pool=Array.from({length:14},(_,i)=>({id:`tt${3000000+i}`,type:'movie',name:`Space ${i}`,genres:['Sci-Fi'],description:'Astronauts aboard a spaceship in outer space.',year:'2020'}));const spaceSeed={id:'tt9000001',type:'movie',name:'Seed',genres:['Sci-Fi'],description:'An astronaut on a spaceship mission in outer space.'};assert.equal(rankSimilar(spaceSeed,pool).length,10);const merged=mergeRefinement(pool.slice(0,1),pool);assert.equal(merged.length,10);assert.equal(merged[0].refinementSource,'gemini');assert.ok(merged.slice(1).every(x=>x.refinementSource==='catalog'));});
