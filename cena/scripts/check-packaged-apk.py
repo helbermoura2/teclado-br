@@ -80,6 +80,12 @@ with ZipFile(apk) as archive:
     assert 'applyCardFeedback' in archive.read('assets/feedback.js').decode()
     assert 'mostProbable' in archive.read('assets/identify-cover.js').decode()
     assert 'cena.cover-veto.v1' in archive.read('assets/capture-memory.js').decode()
+    # Retrospectiva + Stories + movimento fino (0.28.47).
+    assert 'assets/retro.css' in archive.namelist()
+    assert 'retro.css' in index and index.index('loop.css') < index.index('retro.css')
+    assert 'recap-kpi-grid' in archive.read('assets/retro.css').decode()
+    assert 'Seu ano em cena' in archive.read('assets/retrospective.js').decode()
+    assert 'story-rating-scale' in archive.read('assets/story-editor.js').decode()
     identification = archive.read('assets/identify-cover.js').decode()
     assert 'compareCovers' in app and 'coverInput(result)' in app
     assert 'result.title' in identification and 'result.phrases' in identification

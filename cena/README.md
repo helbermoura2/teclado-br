@@ -4,7 +4,7 @@ Protótipo Android para fotografar capas ou importar prints, identificar filmes 
 
 ## Instalar pelo celular
 
-O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.46 requer Android 8 ou superior.
+O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.47 requer Android 8 ou superior.
 
 Instale sobre a edição oficial para manter os dados. Se usa uma edição antiga instalada em paralelo, exporte um backup, restaure-o na edição oficial e confira seus dados antes de desinstalar a antiga. Cada edição tem seus próprios dados.
 
@@ -16,6 +16,7 @@ Instale sobre a edição oficial para manter os dados. Se usa uma edição antig
 - **Estatísticas** usa os dados disponíveis da fonte selecionada. A cobertura pode variar conforme o histórico importado.
 - **Stories** gera cards em PNG para compartilhar.
 - **Rodada 1 (0.28.36):** primário lavanda único, alvos de toque de 44px, piso tipográfico de 11px, processando dentro do botão, skeleton de grade com shimmer e indicador deslizante da navegação inferior.
+- **Retrospectiva + Stories + movimento fino (0.28.47):** "Seu ano em cena" protagonista nas Estatísticas (número-herói com sliding number real, KPIs 2×2, filtros depois do número, compartilhar como Story 9:16), Conexões em linhas de 56px com estado real e chevron e erro inline no TMDB, editor de Stories com nota tocável de duas casas (tipo 8,48), toggles desenhados, molduras em miniaturas e Compartilhar/Baixar com ícone e processando, movimento fino com stagger teto 8, chips deslizantes e crossfade de prateleira. Detalhes em [docs/CENA-0.28.47.md](docs/CENA-0.28.47.md).
 - **Loop da IA + Capturar (0.28.46):** Não combina/Já assisti direto no cartão com Desfazer, fim do auto-recomendado, explicação multi-sinal fiel, perfil de gosto editável no Descobrir, etapas reais com scanline no Capturar, selo "Mais provável" só com limiar sustentado, Correto primário e veto persistente do Errado. Detalhes em [docs/CENA-0.28.46.md](docs/CENA-0.28.46.md).
 - **Descobrir editorial (0.28.45):** rank Playfair dourado grande no Top 100, prateleiras agrupadas pelo motivo real do motor, chips com fade nas bordas, pôster→ficha com View Transition e vazio com saídas (Ver tudo / Buscar título). Detalhes em [docs/CENA-0.28.45.md](docs/CENA-0.28.45.md).
 - **Semelhantes com 10 opções (0.28.44):** prateleira de dez, busca funda por tema, gênero e sinopse (páginas de gênero desde o topo, consultas temáticas ampliadas, mais candidatos enriquecidos), Gemini recebendo pool maior e devolvendo de seis a dez com motivo, complementação honesta até dez. Detalhes em [docs/CENA-0.28.44.md](docs/CENA-0.28.44.md).

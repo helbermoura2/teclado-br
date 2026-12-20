@@ -660,3 +660,65 @@ test('Descobrir: wrap do cartão novo é calculado depois da criação', async (
   assert.ok(!patch.includes("const wrap=card?.closest('.rec-card-wrap')||card;"),
     'wrap opcional antes da criação voltou');
 });
+
+// Regressão 0.28.46: a explicação multi-sinal aprovada diz os gêneros e a
+// semente ("Policial + Drama — como em Favorito policial"); o QA de
+// navegador ainda esperava o texto antigo "em comum" e reprovava o build.
+test('Descobrir: QA espera a explicação multi-sinal aprovada', async () => {
+  const qa = await readFile(new URL('../../.github/workflows/cena-browser-qa.yml', import.meta.url), 'utf8');
+  assert.ok(qa.includes("to_contain_text('Policial + Drama — como em Favorito policial')"),
+    'QA sem a explicação multi-sinal aprovada');
+  assert.ok(!qa.includes("to_contain_text('em comum')"),
+    'expectativa antiga "em comum" voltou ao QA');
+});
+
+// Leva 0.28.47 (tópicos 12+13+14): retrospectiva protagonista, Stories
+// nota tocável duas casas e movimento fino — sem border-trail.
+test('Retrospectiva protagonista, nota 8,48 e movimento fino', async () => {
+  const [app, retro, editor, layout, css, index, server] = await Promise.all([
+    web('app.js'), web('retrospective.js'), web('story-editor.js'),
+    web('story-layout.js'), web('retro.css'), web('index.html'),
+    readFile(new URL('../server/app.mjs', import.meta.url), 'utf8'),
+  ]);
+  // 12: Seu ano em cena fora do details, filtros depois do número.
+  assert.match(retro, /Seu ano em cena/);
+  assert.match(retro, /recap-kpi-grid/);
+  assert.match(retro, /export function slideNumber/);
+  assert.ok(!app.includes('<summary>Retrospectiva e backup</summary>'),
+    'retrospectiva enterrada no details voltou');
+  const profile = app.slice(app.indexOf('function profile()'), app.indexOf('function paintPeriod()'));
+  assert.ok(profile.indexOf('id="history-stats"') > -1 &&
+    profile.indexOf('id="history-stats"') < profile.indexOf('history-filters'),
+    'filtros voltaram antes do número');
+  assert.ok(profile.indexOf('id="retrospective-panel"') < profile.indexOf('history-filters'),
+    'retrospectiva depois dos filtros');
+  // 12: Conexões com estado real + chevron e erro inline do TMDB.
+  assert.match(app, /connection-state \$\{traktState\.connected\?'is-on':''\}/);
+  assert.match(app, /id="streaming-key-error"/);
+  assert.match(css, /\.connection-jumps button\{[^}]*min-height:56px/);
+  // 13: escala tocável passo 0,01, duas casas, campo mantido, molduras.
+  assert.match(editor, /id="story-rating-scale" type="range" min="0" max="10" step="0\.01"/);
+  assert.match(editor, /minimumFractionDigits:2,maximumFractionDigits:2/);
+  assert.match(editor, /placeholder="Ex\.: 8,48"/);
+  assert.match(editor, /data-story-frame=/);
+  assert.match(editor, /class="story-toggle"/);
+  assert.match(layout, /frame='classica'/);
+  assert.match(layout, /canvas\.dataset\.storyFrame=frame/);
+  // 14: stagger teto 8, crossfade, reduced-motion; sem border-trail.
+  assert.match(css, /nth-child\(n\+9\)\{animation:none\}/);
+  assert.match(css, /\.recommendation-shelf\{animation:retro-fade/);
+  assert.match(css, /prefers-reduced-motion:reduce/);
+  assert.ok(!css.includes('border-trail'), 'border-trail entrou sem aprovação');
+  // Camada ligada no index e servida pelo servidor local.
+  assert.ok(index.indexOf('loop.css') > -1 && index.indexOf('loop.css') < index.indexOf('retro.css'));
+  assert.match(server, /'\/retro\.css':\['retro\.css','text\/css'\]/);
+  // Pílula de estado acompanha atualização tardia sem re-renderizar
+  // Conexões (contrato do Trakt preservado) e label da retrospectiva
+  // acompanha o prefixo (backup não aponta para o select errado).
+  assert.match(app, /function updateConnectionPills\(\)/);
+  assert.match(app, /data-connection-state=/);
+  assert.match(retro, /yearLabel\.htmlFor=prefix\+'-year'/);
+  const icons = await web('icons.js');
+  for (const name of ['download-line', 'arrow-right-s-line', 'share-forward-line', 'star-line'])
+    assert.ok(icons.includes(`"${name}"`), `ícone ${name} fora do subset vendorizado`);
+});

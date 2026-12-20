@@ -65,7 +65,7 @@ function drawFogParticles(ctx,top,mark){
   ctx.restore();
 }
 
-export function renderStory(canvas,{image=null,title='',originalTitle='',year='',type='movie',caption='',rating='',brandMark=null,brandWordmark=null,availability=[],providerIcons=new Map(),mist=null,logoPosition}={}){
+export function renderStory(canvas,{image=null,title='',originalTitle='',year='',type='movie',caption='',rating='',brandMark=null,brandWordmark=null,availability=[],providerIcons=new Map(),mist=null,logoPosition,frame='classica'}={}){
   const ctx=canvas.getContext('2d');canvas.width=1080;canvas.height=1920;
   const {left,right}=storyLayout.safe;
   const width=right-left;
@@ -220,6 +220,14 @@ export function renderStory(canvas,{image=null,title='',originalTitle='',year=''
     ctx.fillStyle='#eee9f6';ctx.font=`800 42px ${sans}`;
     ctx.fillText('CENA IA',logo.x,logo.y+20);
   }
+  if(frame==='dourada'||frame==='roxa'){
+    ctx.save();
+    ctx.strokeStyle=frame==='dourada'?'#d1b788':'#a678f5';
+    ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(36,36,1008,1848,44);ctx.stroke();
+    ctx.globalAlpha=.55;ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(52,52,976,1816,36);ctx.stroke();
+    ctx.restore();
+  }
+  canvas.dataset.storyFrame=frame;
   canvas.dataset.logoX=String(logo.x);canvas.dataset.logoY=String(logo.y);
   canvas.dataset.storyTitle=title;canvas.dataset.storyRating=review.score===null?'':String(review.score);canvas.dataset.storyOpinion=review.opinion;canvas.dataset.layoutVersion='31';
   return {titleLines,opinionLines:opinion.lines,opinionBottom,score:review.score,opinionTruncated:opinion.lines.join('').replace(/\s/g,'')!==review.opinion.replace(/\s/g,'')};
