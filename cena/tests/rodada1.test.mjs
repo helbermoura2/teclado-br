@@ -147,7 +147,10 @@ test('Upgrade Android deriva a versão de version.json, sem literal velho', asyn
   assert.match(upgrade, /assets\.open\("version\.json"\)/);
   assert.match(upgrade, /assertEquals\(version, installed\.versionName\)/);
   assert.match(upgrade, /assertEquals\(bundled\.getLong\("code"\), installed\.longVersionCode\)/);
-  assert.match(upgrade, /contains\("\/cena-\$version\/"\)/);
+  // Downloads stay inside the version folder: the polling form checks
+  // location.pathname.includes('/cena-$version/') (the old instant
+  // contains("/cena-$version/") assert raced the WebView on 2 cores).
+  assert.match(upgrade, /location\.pathname\.includes\('\/cena-\$version\/'\)/);
 });
 
 test('Script do emulador: nenhum adb sem timeout, diagnóstico nunca congela o job', async () => {
