@@ -28,7 +28,18 @@ class AssetsUpgradeTest {
         assertTrue(done.await(10, TimeUnit.SECONDS))
         return output
     }
-    @Test(timeout = 45000) fun signedUpdatePreservesDataAndShowsTheFullTitleField() {
+    // Poll instead of asserting instantly after a click: with the emulator
+    // capped at 2 cores the WebView render can lag the evaluate callback,
+    // and an instant assert fails on timing, not behaviour. Same
+    // conditions, waited for, with the condition named on failure.
+    private fun until(scenario: ActivityScenario<MainActivity>, code: String, seconds: Long = 20) {
+        val deadline = android.os.SystemClock.uptimeMillis() + seconds * 1000
+        while (!evaluate(scenario, code).contains("true")) {
+            assertTrue("Condition timed out: $code", android.os.SystemClock.uptimeMillis() < deadline)
+            Thread.sleep(200)
+        }
+    }
+    @Test(timeout = 90000) fun signedUpdatePreservesDataAndShowsTheFullTitleField() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals("app.cena.mobile", context.packageName)
         assertEquals("update", File(context.filesDir, "legacy-update-marker.txt").readText().trim())
@@ -47,22 +58,18 @@ class AssetsUpgradeTest {
                 assertTrue(android.os.SystemClock.uptimeMillis()<deadline)
                 Thread.sleep(200)
             }
-            assertTrue(evaluate(scenario, "location.pathname").contains("/cena-$version/"))
-            assertTrue(evaluate(scenario, "document.querySelector('#app-version').textContent").contains(version))
-            assertTrue(evaluate(scenario, "typeof window.CenaStremioResult").contains("function"))
+            until(scenario, "location.pathname.includes('/cena-$version/')")
+            until(scenario, "document.querySelector('#app-version')?.textContent.includes('$version') === true")
+            until(scenario, "typeof window.CenaStremioResult === 'function'")
+            until(scenario, "document.querySelector('#profile-shortcut') !== null")
             evaluate(scenario, "document.querySelector('#profile-shortcut').click(); true")
-            assertTrue(evaluate(scenario, "document.querySelector('#stremio-connect') !== null").contains("true"))
+            until(scenario, "document.querySelector('#stremio-connect') !== null")
             evaluate(scenario, "document.querySelector('nav [data-tab=scan]').click(); true")
-            assertTrue(evaluate(scenario, "document.querySelector('#pick-image') !== null").contains("true"))
-            assertTrue(evaluate(scenario, "document.querySelector('#scan-query').tagName").contains("TEXTAREA"))
-            assertTrue(evaluate(scenario, "document.querySelector('main h1').textContent").contains("Capturar"))
+            until(scenario, "document.querySelector('#pick-image') !== null")
+            until(scenario, "document.querySelector('#scan-query')?.tagName === 'TEXTAREA'")
+            until(scenario, "document.querySelector('main h1')?.textContent.includes('Capturar') === true")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            val backDeadline=android.os.SystemClock.uptimeMillis()+5000
-            while (!evaluate(scenario, "document.querySelector('#update-panel') !== null").contains("true")) {
-                assertTrue(android.os.SystemClock.uptimeMillis()<backDeadline)
-                Thread.sleep(100)
-            }
-            assertTrue(evaluate(scenario,"document.querySelector('#update-panel') !== null").contains("true"))
+            until(scenario, "document.querySelector('#update-panel') !== null")
         }
     }
     @Test fun lateReadyAfterClosingCannotRestartStoppedExecutors() {
