@@ -1490,7 +1490,7 @@ async function save(item, status = 'watchlist', capture = null, options = {}) {
   syncDetailActions('Salvando…',true);
   try {
     await ensureConnection();
-    const payload={...item,status};delete payload.recommendationReason;delete payload.affinity;delete payload.providerOrder;
+    const payload={...item,status};delete payload.recommendationReason;delete payload.affinity;delete payload.providerOrder;delete payload.recommendationSignals;
     if(status==='watchlist') { delete payload.watchedSource; delete payload.watchedAt; }
     const scope=remoteScope();
     const body=JSON.stringify(scope?Object.fromEntries(['id','type','name','year','description','poster','genre','status'].map(key=>[key,payload[key]])):payload);

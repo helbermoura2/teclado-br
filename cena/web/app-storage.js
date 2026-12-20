@@ -1,4 +1,4 @@
-export const managedKeys=['cena.local.items.v1','cena.story.notes.v1','cena.collections.v1','cena.feedback.v1','cena.resume.hidden.v1','cena.history.archive.v1'];
+export const managedKeys=['cena.local.items.v1','cena.story.notes.v1','cena.collections.v1','cena.feedback.v1','cena.resume.hidden.v1','cena.history.archive.v1','cena.taste-profile.v1','cena.cover-veto.v1'];
 export function createAppStorage(legacy,bridge){
  const native=typeof bridge?.dataGet==='function'&&typeof bridge?.dataPut==='function';
  return {

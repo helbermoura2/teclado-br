@@ -21,13 +21,14 @@ function cleanSettings(key,value){
  else if(key==='cena.story.notes.v1'){if(!object(row)||!/^(movie|series):[A-Za-z0-9:._-]{1,180}$/.test(id))throw Error('Nota inválida.');entries.push([id,{caption:String(row.caption||'').slice(0,storyCaptionLimit),title:String(row.title||'').slice(0,180),rating:String(row.rating??'').slice(0,12),watchedInCinema:row.watchedInCinema===true,...(row.logoPosition?{logoPosition:constrainStoryLogo(row.logoPosition)}:{}),at:Number(row.at)||0}]);}
  else if(key==='cena.history.archive.v1')entries.push([id,cleanHistory(row)]);
  else if(key==='cena.resume.hidden.v1'){if(typeof row!=='boolean')throw Error('Preferência inválida.');entries.push([id,row]);}
+ else if(key==='cena.taste-profile.v1'){if(id==='v'){entries.push([id,1]);}else if(['genres','actors'].includes(id)){if(!object(row))throw Error('Perfil de gosto inválido.');const clean={};for(const [name,adjustment]of Object.entries(row)){if(['__proto__','constructor','prototype'].includes(name)||!object(adjustment)||!['boost','veto'].includes(adjustment.mode))throw Error('Perfil de gosto inválido.');clean[name]={mode:adjustment.mode,label:String(adjustment.label||name).slice(0,120)};}entries.push([id,clean]);}else throw Error('Perfil de gosto inválido.');}
  }
  return Object.fromEntries(entries);
 }
 export function validateBackup(raw){
  if(!object(raw)||raw.format!=='cena-backup'||raw.version!==1||!object(raw.data))throw Error('Este arquivo não é um backup CENA compatível.');
  const data={};
- for(const key of managedKeys){if(!Object.hasOwn(raw.data,key))continue;const value=raw.data[key];if(key==='cena.local.items.v1'){if(!Array.isArray(value)||value.length>20000)throw Error('Catálogo inválido.');data[key]=value.map(cleanItem);}else{if(!object(value)||JSON.stringify(value).length>24*1024*1024)throw Error('Preferências inválidas.');data[key]=cleanSettings(key,value);}}
+ for(const key of managedKeys){if(!Object.hasOwn(raw.data,key))continue;const value=raw.data[key];if(key==='cena.local.items.v1'){if(!Array.isArray(value)||value.length>20000)throw Error('Catálogo inválido.');data[key]=value.map(cleanItem);}else if(key==='cena.cover-veto.v1'){if(!Array.isArray(value)||value.length>200||!value.every(row=>object(row)&&typeof row.cover==='string'&&row.cover.length<=240&&/^(movie|series):tt\d{5,12}$/.test(row.item||'')))throw Error('Vetos de capa inválidos.');data[key]=value.map(row=>({cover:row.cover,item:row.item}));}else{if(!object(value)||JSON.stringify(value).length>24*1024*1024)throw Error('Preferências inválidas.');data[key]=cleanSettings(key,value);}}
  const history=raw.history?cleanHistory(raw.history):null;
  return {format:'cena-backup',version:1,createdAt:String(raw.createdAt||''),data,history};
 }
@@ -36,7 +37,9 @@ export function mergeBackup(storage,raw){
  const backup=validateBackup(raw),values={};
  for(const [key,incoming]of Object.entries(backup.data)){
   const current=JSON.parse(storage.getItem(key)|| (key==='cena.local.items.v1'?'[]':'{}'));
-  values[key]=key==='cena.local.items.v1'?[...new Map([...incoming,...current].map(item=>[identity(item),item])).values()]:{...incoming,...current};
+  if(key==='cena.cover-veto.v1')values[key]=[...new Map([...incoming,...(Array.isArray(current)?current:[])].map(row=>[row.cover+'|'+row.item,row])).values()].slice(0,200);
+  else if(key==='cena.taste-profile.v1')values[key]={v:1,genres:{...(incoming.genres||{}),...(current.genres||{})},actors:{...(incoming.actors||{}),...(current.actors||{})}};
+  else values[key]=key==='cena.local.items.v1'?[...new Map([...incoming,...current].map(item=>[identity(item),item])).values()]:{...incoming,...current};
  }
  if(backup.history){const key='cena.history.archive.v1',archives=values[key]||JSON.parse(storage.getItem(key)||'{}');const id=backup.history.account||'Conta não informada';const previous=archives[id]?.events||[];archives[id]={...backup.history,events:[...new Map([...backup.history.events,...previous].map(row=>[row.eventId,row])).values()]};values[key]=archives;}
  if(values['cena.local.items.v1']?.length>20000)throw Error('A união ultrapassa o limite de 20 mil títulos. Nada foi alterado.');
