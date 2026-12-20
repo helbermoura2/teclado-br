@@ -645,3 +645,18 @@ test('Conexões: configurar Trakt não fecha nem some com estado tardio', async 
     'Trakt renderiza depois das montagens opcionais');
   assert.match(local, /try \{ captureMemoryCount = captureMemory\.size\(\) \+ captureMemory\.vetoSize\(\); \} catch \{\}/);
 });
+
+// Regressão 0.28.46: no Descobrir, cartão novo tinha o wrap calculado
+// antes da criação (undefined) e o insertBefore derrubava a tela com o
+// grid vazio, mesmo com as sugestões já carregadas na Home.
+test('Descobrir: wrap do cartão novo é calculado depois da criação', async () => {
+  const app = await web('app.js');
+  const patch = app.slice(app.indexOf('function patchRecommendationCards'),
+    app.indexOf('function tasteFingerprint'));
+  assert.ok(patch.indexOf("template.content.querySelector('.poster-card')") > -1 &&
+    patch.indexOf("template.content.querySelector('.poster-card')") <
+    patch.indexOf("const wrap=card.closest('.rec-card-wrap')||card;"),
+    'wrap calculado antes de criar o cartão');
+  assert.ok(!patch.includes("const wrap=card?.closest('.rec-card-wrap')||card;"),
+    'wrap opcional antes da criação voltou');
+});

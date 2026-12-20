@@ -27,3 +27,6 @@ Loop da IA em um toque (tópicos 28+29) e Capturar com teatro honesto
 - **Configurar Trakt resiliente:** o painel renderiza antes das montagens
   opcionais de Conexões e um estado nativo tardio não fecha a configuração
   aberta nem apaga o Client ID digitado.
+- **Descobrir com sugestões já carregadas:** o cartão novo calcula seu
+  contêiner depois de criado; entrar no Descobrir com o Para você pronto
+  na Home mostra as sugestões em vez de grid vazio.

@@ -1235,8 +1235,9 @@ function patchRecommendationCards(target,rows){
   nextSection=section.nextElementSibling;
   const rail=section.querySelector('.poster-rail');let next=rail.firstElementChild;
   for(const item of shelf.items){
-   let card=current.get(`${item.type}:${item.id}`);current.delete(`${item.type}:${item.id}`);const wrap=card?.closest('.rec-card-wrap')||card;
+   let card=current.get(`${item.type}:${item.id}`);current.delete(`${item.type}:${item.id}`);
    if(!card){const template=document.createElement('template');template.innerHTML=grid([item],true);card=template.content.querySelector('.poster-card');}
+   const wrap=card.closest('.rec-card-wrap')||card;
    updateViewingRibbon(card,item);
    artworkModels.set(`${item.type}:${item.id}`,item);ratingModels.set(`${item.type}:${item.id}`,item);
    const reason=card.querySelector('.recommendation-reason');if(reason&&reason.textContent!==item.recommendationReason)reason.textContent=item.recommendationReason;
