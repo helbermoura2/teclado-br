@@ -4,6 +4,62 @@ import {trustedArtwork} from './artwork.js';
 
 export const normalizeTitle = text => String(text || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const cache = new Map();
+
+// Etapas reais do Capturar, na ordem em que acontecem. O fluxo emite cada
+// uma via onStage só quando ela realmente começa (ver identifyCover e
+// verifyCameraTitles); nada acende por temporizador. A comparação visual
+// no aparelho (compareCovers) continua a etapa 'comparando-capas': a UI
+// pode reemitir o mesmo id ao chamá-la e só marcar tudo concluído quando
+// o resultado visual voltar (ou quando ele não for acontecer).
+export const CAPTURE_STAGES=Object.freeze([
+ {id:'lendo-texto',label:'Lendo o texto da capa'},
+ {id:'buscando-candidatos',label:'Buscando candidatos'},
+ {id:'comparando-capas',label:'Comparando as capas'},
+].map(stage=>Object.freeze(stage)));
+
+// Estado puro de cada etapa para a UI desenhar check/ativo/pendente a
+// partir da etapa atual. Sem etapa atual (null/desconhecida), tudo pendente.
+// A UI deve aplicar de forma monotônica: etapa já acesa nunca apaga.
+export function captureStageStates(activeStage){
+ const active=CAPTURE_STAGES.findIndex(stage=>stage.id===activeStage);
+ return CAPTURE_STAGES.map((stage,index)=>({...stage,
+  state:active<0?'pending':index<active?'done':index===active?'active':'pending'}));
+}
+
+// Emissor interno: cada etapa no máximo uma vez por chamada, callback
+// opcional e um erro da UI nunca quebra a identificação.
+function stageEmitter(onStage){
+ const seen=new Set();
+ return stage=>{
+  if(typeof onStage!=='function'||seen.has(stage))return;
+  seen.add(stage);
+  try{onStage(stage);}catch{/* a UI não pode derrubar a identificação */}
+ };
+}
+
+// Limiares reais já usados no app: 0,72 é a confiança que dispensa a
+// segunda análise (Gemini) e 0,04 é a margem sobre o segundo colocado
+// exigida para tratar o primeiro como resposta. O selo "Mais provável"
+// usa os dois juntos: sem certeza sustentada, sem selo.
+export const MOST_PROBABLE_MIN_SCORE=.72;
+export const MOST_PROBABLE_MIN_MARGIN=.04;
+
+// Melhor correspondência digna do selo "Mais provável", ou null.
+// Exige score >= 0,72, margem >= 0,04 sobre o segundo (candidato único
+// dispensa margem) e título nem parcial nem ambíguo. Não muta a lista.
+export function mostProbable(results){
+ if(!Array.isArray(results))return null;
+ const byId=new Map();
+ for(const item of results){
+  if(!item||!Number.isFinite(item.matchScore))continue;
+  const key=item.id?`${item.type||''}:${item.id}`:item;
+  if(!byId.has(key)||byId.get(key).matchScore<item.matchScore)byId.set(key,item);
+ }
+ const [best,second]=[...byId.values()].sort((a,b)=>b.matchScore-a.matchScore);
+ if(!best||best.matchScore<MOST_PROBABLE_MIN_SCORE||best.partialTitle||best.ambiguousTitle)return null;
+ if(second&&best.matchScore-second.matchScore+1e-9<MOST_PROBABLE_MIN_MARGIN)return null;
+ return best;
+}
 const noEnrichment=async item=>item;
 
 const titleStops=new Set(['a','o','as','os','um','uma','de','da','do','das','dos','e','em','no','na','the','of','and','a','an','in','to','it','is']);
@@ -45,13 +101,22 @@ function contradictsCover(item,lines){
  return !fuller;
 }
 
+// Única porta para a busca no catálogo Cinemeta (antes duplicada entre a
+// evidência regional e as variantes de OCR). Devolve os metas crus com id
+// de catálogo válido; quem chama mapeia para o seu formato.
+async function searchCinemetaCatalog(query,type,fetcher){
+ const response=await fetcher(`https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(query)}.json`,{signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});
+ if(!response.ok)throw Error('Catálogo indisponível');
+ return ((await response.json()).metas||[]).filter(meta=>/^tt\d{5,12}$/.test(meta.imdb_id||meta.id||''));
+}
+
 // Cinemeta indexes regional titles even when its returned display name is English.
 // A unique full-phrase result must also occur in a separate distinctive-word query.
 // This is a catalog clue, never proof that the image belongs to that film.
 export async function localizedCoverEvidence(phrase,fetcher=fetch){
  const words=titleWords(phrase);while(words.length&&titleStops.has(words[0]))words.shift();
  const query=words.join(' '),tokens=meaningful(query);if(tokens.length<2||query.length>100)return [];
- const read=async text=>{const response=await fetcher(`https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(text)}.json`,{signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});if(!response.ok)throw Error('Catálogo indisponível');return ((await response.json()).metas||[]).filter(x=>/^tt\d{5,12}$/.test(x.imdb_id||x.id||''));};
+ const read=text=>searchCinemetaCatalog(text,'movie',fetcher);
  try{const rows=await read(query);if(rows.length!==1)return [];const id=rows[0].imdb_id||rows[0].id;
   const supporting=await read(tokens[0]);if(!supporting.some(row=>(row.imdb_id||row.id)===id))return [];
   const meta=rows[0];return [{id,type:'movie',name:meta.name||'',originalName:meta.name||'',year:String(meta.releaseInfo||'').slice(0,4),poster:trustedArtwork(meta.poster),description:meta.description||'',aliases:[],source:'Cinemeta',localizedCoverClue:true}];
@@ -177,24 +242,31 @@ export function scoreCover(item, lines, extract = '') {
   return Math.min(1, Math.max(titleScore * .85, secondaryTitle * .85, fragment) + Math.min(hits, 3) * .12 + labelBonus + (anchorMatch ? .12 : 0));
 }
 
-export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment}={}) {
+// onStage(stageId) é opcional e só é chamado quando a etapa acontece:
+// 'lendo-texto' ao interpretar as linhas do OCR, 'buscando-candidatos'
+// antes da primeira consulta ao catálogo e 'comparando-capas' quando os
+// candidatos são pontuados contra as pistas da capa. Resultado vindo do
+// cache não emite etapa nenhuma (nada aconteceu) e texto insuficiente
+// também não. A comparação visual no aparelho continua a última etapa.
+export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment,onStage}={}) {
   lines = [...new Set(lines.filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean))].slice(0, 24);
   const primary = (lines[0] || '').slice(0, 150);
   if (primary.length < 2) return [];
   const key = lines.join('\n').toLowerCase();
   if (fetcher === fetch && enrich===noEnrichment && cache.get(key)?.until > Date.now()) return structuredClone(cache.get(key).items);
+  const emitStage=stageEmitter(onStage);
+  emitStage('lendo-texto');
+  emitStage('buscando-candidatos');
   let exact = [];
   try { exact = await searchPublicTitles(primary, fetcher); } catch { /* The independent wiki search can still succeed. */ }
-  if (lines.length === 1 && primary.trim().split(/\s+/).length > 1 && exact.some(item => Math.max(similarity(primary, item.name), similarity(primary, item.originalName)) > .93)) return exact.map(item=>({...item,matchScore:scoreCover(item,lines)})).filter(item=>item.matchScore>=.72&&!contradictsCover(item,lines));
+  if (lines.length === 1 && primary.trim().split(/\s+/).length > 1 && exact.some(item => Math.max(similarity(primary, item.name), similarity(primary, item.originalName)) > .93)){emitStage('comparando-capas');return exact.map(item=>({...item,matchScore:scoreCover(item,lines)})).filter(item=>item.matchScore>=.72&&!contradictsCover(item,lines));}
   const variants=coverSearchPhrases(lines);
   const anchor=lines.find(line=>meaningful(line).length===1&&titleWords(line).length===1)||meaningful(primary)[0];
   if(meaningful(primary).length>=2&&anchor&&anchor.length>=5&&!variants.includes(anchor))variants.push(anchor);
   if(variants.length&&!exact.some(item=>scoreCover(item,lines)>.82)){
-    const replies=await Promise.allSettled(variants.flatMap(query=>['movie','series'].map(async type=>{
-      const response=await fetcher(`https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(query)}.json`,{signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});
-      if(!response.ok)throw Error('Catálogo indisponível');
-      return ((await response.json()).metas||[]).filter(meta=>/^tt\d{5,12}$/.test(meta.imdb_id||meta.id||'')).map(meta=>({id:meta.imdb_id||meta.id,type,name:meta.name||'',originalName:meta.name||'',year:String(meta.releaseInfo||'').slice(0,4),poster:trustedArtwork(meta.poster),description:meta.description||'',source:'Cinemeta'}));
-    })));
+    const replies=await Promise.allSettled(variants.flatMap(query=>['movie','series'].map(async type=>
+      (await searchCinemetaCatalog(query,type,fetcher)).map(meta=>({id:meta.imdb_id||meta.id,type,name:meta.name||'',originalName:meta.name||'',year:String(meta.releaseInfo||'').slice(0,4),poster:trustedArtwork(meta.poster),description:meta.description||'',source:'Cinemeta'}))
+    )));
     for(const reply of replies)if(reply.status==='fulfilled')exact.push(...reply.value);
   }
   const constraint=coverTitlePhrase(lines);
@@ -215,6 +287,7 @@ export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment}
   }
   const suggestions = [];
   if (pages.size) {
+    emitStage('comparando-capas');
     const relevant = [...pages.entries()].map(([id, page]) => ({ id, page,
       score: scoreCover({ name: page.title.replace(/\([^)]*\)/g, '') }, lines, page.extract || '')
     })).sort((a, b) => b.score - a.score).slice(0, 40).map(({ id, page }) => [id, page]);
@@ -234,6 +307,7 @@ export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment}
   return suggestions;
   };
   const rankItems = async suggestions => {
+    if (exact.length || suggestions.length) emitStage('comparando-capas');
     const merged = new Map();
     const enriched=await enrichCoverPool([...exact,...suggestions],coverTitlePhrase(lines),enrich,item=>scoreCover(item,lines));
     for (const item of enriched.map(item=>({...item,matchScore:scoreCover(item,lines)}))) {
@@ -260,21 +334,46 @@ export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment}
   return items;
 }
 
-export async function searchTolerantTitles(query,{search=searchPublicTitles,identify=identifyCover}={}) {
+export async function searchTolerantTitles(query,{search=searchPublicTitles,identify=identifyCover,onStage}={}) {
+  stageEmitter(onStage)('buscando-candidatos');
   const exact = await search(query);
   const key = normalizeTitle(query);
   if (exact.some(item => [item.name, item.originalName, item.localWikiTitle, ...(item.aliases || [])].filter(Boolean).some(label => normalizeTitle(label).includes(key) || similarity(query, label) > .85))) return exact;
-  try{const recovered=await identify([query]);return recovered.length?recovered:exact;}catch(error){if(exact.length)return exact;throw error;}
+  try{const recovered=await identify([query],undefined,{onStage});return recovered.length?recovered:exact;}catch(error){if(exact.length)return exact;throw error;}
+}
+
+// Busca única: um só ponto de entrada para os campos de busca (header e
+// Capturar), com limpar. Guarda só a busca atual — sem recentes, por
+// privacidade — e clear() apaga esse estado e o cache de identificação.
+// Não apaga o cache interno de search-public.js (outro módulo, 5 min).
+export function createTitleSearch({search=searchPublicTitles,identify=identifyCover}={}){
+ let current=null;
+ return {
+  async search(query,{onStage}={}){
+   const results=await searchTolerantTitles(query,{search,identify,onStage});
+   current={query:String(query),results};
+   return results;
+  },
+  current:()=>current?{query:current.query,results:[...current.results]}:null,
+  clear(){current=null;cache.clear();},
+ };
 }
 
 
-export async function verifyCameraTitles(hints,lines=[],{search=searchPublicTitles,localized=search===searchPublicTitles?localizedCoverEvidence:async()=>[],enrich=noEnrichment,reading=null}={}){
+// onStage opcional, mesma regra do identifyCover: 'lendo-texto' ao
+// interpretar a leitura da capa, 'buscando-candidatos' antes de consultar
+// o catálogo e 'comparando-capas' ao conferir os candidatos contra a capa.
+export async function verifyCameraTitles(hints,lines=[],{search=searchPublicTitles,localized=search===searchPublicTitles?localizedCoverEvidence:async()=>[],enrich=noEnrichment,reading=null,onStage}={}){
+ const emitStage=stageEmitter(onStage);
  const selected=prepareCoverReading(hints,lines,reading);
  const suggestions=selected.titles.filter(x=>typeof x.title==='string').slice(0,3);
  const evidence=selected.evidence.filter(x=>typeof x==='string'&&x.trim());
+ if(evidence.length||suggestions.length)emitStage('lendo-texto');
  const constraint=coverTitlePhrase(evidence),queries=[...new Set([constraint,meaningful(constraint)[0],...suggestions.flatMap(hint=>[hint.title,hint.originalTitle])].filter(x=>typeof x==='string'&&x.trim().length>=2&&x.length<=150))].slice(0,6);
+ if(queries.length)emitStage('buscando-candidatos');
  const replies=await Promise.allSettled(queries.map(query=>search(query)));
  const rawPool=replies.flatMap(reply=>reply.status==='fulfilled'?reply.value:[]);
+ if(rawPool.length)emitStage('comparando-capas');
  const hintRank=item=>Math.max(0,...suggestions.flatMap(hint=>[hint.title,hint.originalTitle].filter(Boolean).map(phrase=>phraseAgreement(item,phrase))));
  const pool=await enrichCoverPool(rawPool,constraint,enrich,hintRank);
  const verified=[];
@@ -287,7 +386,7 @@ export async function verifyCameraTitles(hints,lines=[],{search=searchPublicTitl
   if(agreement<.72||hints?.uncertain===true&&!constraint)continue;
   verified.push({...item,matchScore:agreement,suggested:true,aiAssisted:true});
  }
- if(constraint&&!verified.length){const recovered=await enrichCoverPool(await localized(constraint),constraint,enrich,hintRank);for(const item of recovered.filter(item=>phraseAgreement(item,constraint)>=.72&&(suggestions.some(hint=>!['movie','series'].includes(hint.type))||!suggestions.length||suggestions.some(hint=>hint.type===item.type))))verified.push({...item,matchScore:phraseAgreement(item,constraint),suggested:true,aiAssisted:true});}
+ if(constraint&&!verified.length){const recovered=await enrichCoverPool(await localized(constraint),constraint,enrich,hintRank);if(recovered.length)emitStage('comparando-capas');for(const item of recovered.filter(item=>phraseAgreement(item,constraint)>=.72&&(suggestions.some(hint=>!['movie','series'].includes(hint.type))||!suggestions.length||suggestions.some(hint=>hint.type===item.type))))verified.push({...item,matchScore:phraseAgreement(item,constraint),suggested:true,aiAssisted:true});}
  const unique=new Map();for(const item of verified)if(!unique.has(item.id)||unique.get(item.id).matchScore<item.matchScore)unique.set(item.id,item);
  return [...unique.values()].sort((a,b)=>b.matchScore-a.matchScore).slice(0,8);
 }

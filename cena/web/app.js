@@ -14,7 +14,8 @@ import {seriesUniverse,seriesCards,nextEpisodeEntries,combineContinuity,traktPau
 import {mountVisionModel} from './vision-model-panel.js';
 import {mountBackup} from './backup.js';
 import {readCollections,createCollection,collectionItems,mountTitleCollections} from './collections.js';
-import {mountFeedback,readFeedback} from './feedback.js';
+import {mountFeedback,readFeedback,applyCardFeedback,recordSuggestionOutcome,removeSuggestionOutcome} from './feedback.js';
+import {buildTasteProfile,readTasteAdjustments,setTasteAdjustment} from './taste-features.js';
 import {mountCalendar} from './calendar.js';
 import {mountRetrospective} from './retrospective.js';
 import {renderSyncSummary} from './sync-summary.js';
@@ -36,13 +37,14 @@ import { ArtworkResolver, trustedArtwork, titleArtwork } from './artwork.js';
 import { applyTraktState, traktItemLabel } from './trakt-state.js';
 import { getTitleDetails, searchPublicTitles } from './search-public.js';
 import { createLocalApi } from './local-api.js';
-import { coverInput, identifyCover, searchTolerantTitles, verifyCameraTitles, coverTitlePhrase } from './identify-cover.js';
+import { coverInput, identifyCover, searchTolerantTitles, verifyCameraTitles, coverTitlePhrase, CAPTURE_STAGES, captureStageStates, mostProbable, createTitleSearch } from './identify-cover.js';
 import { rankWithVision } from './visual-ranking.js';
 const $ = selector => document.querySelector(selector);
 const native = Boolean(window.CenaAndroid);
 const storage=createAppStorage(localStorage,window.CenaAndroid);
 const onlineAI=createOnlineAI(storage,{bridge:window.CenaAndroid});
 const captureMemory=createCaptureMemory(storage);
+const titleSearch=createTitleSearch();
 let captureEvidence='';
 const titleAliases=createTitleAliasResolver(window.CenaAndroid);
 const enrichCameraTitle=item=>streamingConfigured?titleAliases.resolve(item):Promise.resolve(item);
@@ -906,10 +908,13 @@ function updateViewingRibbon(card,item){
 function viewingLegend(){
  return '<details class="viewing-legend"><summary>Legenda das barras</summary><ul><li data-color="green">Verde · Assistido ou em dia</li><li data-color="orange">Laranja · Em andamento</li><li data-color="purple">Roxo · Quero assistir</li><li data-color="gray">Cinza · Sem progresso registrado</li></ul></details>';
 }
-function grid(rows,recommendation=false) {
+function grid(rows,recommendation=false,probableKey='') {
   return `<div class="grid">${rows.map(item=>{
     const series=item.type==='series';
-    return `<button class="poster-card" data-id="${escape(item.id)}" data-type="${escape(item.type)}" aria-label="Ver ${escape(item.name)}" aria-description="${escape(titleType(item)+' · '+viewingStatus(item).label)}">${poster(item,item.topRank?'#'+item.topRank:'',!series,!series)}${viewingRibbon(item)}<strong>${escape(item.name)}</strong>${historyBadge(item)}<small>${escape(item.year)} · ${titleType(item)}</small>${series?seriesBadges(item):''}${recommendation?`<span class="recommendation-reason">${escape(item.recommendationReason)}</span>`:''}</button>`;
+    const probable=probableKey===item.type+':'+item.id;
+    const card=`<button class="poster-card${probable?' most-probable':''}" data-id="${escape(item.id)}" data-type="${escape(item.type)}" aria-label="Ver ${escape(item.name)}" aria-description="${escape(titleType(item)+' · '+viewingStatus(item).label)}">${poster(item,item.topRank?'#'+item.topRank:'',!series,!series)}${viewingRibbon(item)}<strong>${escape(item.name)}</strong>${historyBadge(item)}<small>${escape(item.year)} · ${titleType(item)}</small>${series?seriesBadges(item):''}${probable?`<span class="most-probable-badge">${icon('sparkling-line',13)} Mais provável</span>`:''}${recommendation?`<span class="recommendation-reason">${escape(item.recommendationReason)}</span>`:''}</button>`;
+    if(!recommendation)return card;
+    return `<div class="rec-card-wrap">${card}<div class="card-feedback"><button type="button" data-card-feedback="dislike" data-id="${escape(item.id)}" data-type="${escape(item.type)}" aria-label="Não combina: ${escape(item.name)}">${icon('close-line',14)} Não combina</button><button type="button" data-card-feedback="seen" data-id="${escape(item.id)}" data-type="${escape(item.type)}" aria-label="Já assisti: ${escape(item.name)}">${icon('check-line',14)} Já assisti</button></div></div>`;
   }).join('')}</div>`;
 }
 function wireImages() {
@@ -1029,7 +1034,7 @@ function renderHomeRecommendations(){
  const known=new Set(items.map(item=>`${item.type}:${item.id}`)),rows=discoveryResults.filter(item=>!known.has(`${item.type}:${item.id}`)).slice(0,12);
  target.innerHTML=rows.length?horizontalGrid(rows,true):homeRecommendationPending?skeletonGrid('Procurando histórias que combinam com você…',true):`<div class="home-discovery-empty"><span aria-hidden="true">${icon('sparkling-line',32)}</span><p>${homeRecommendationPending?'Procurando histórias que combinam com você…':'Novas descobertas a partir do que você gosta.'}</p><button class="secondary" id="home-find-suggestions">Encontrar sugestões</button></div>`;
  if($('#home-find-suggestions'))$('#home-find-suggestions').onclick=()=>loadHomeRecommendations(true);
- wireImages();
+ wireCardFeedback(target,rows);wireImages();
 }
 async function loadHomeRecommendations(force=false){
  if(tab!=='home'||homeRecommendationPending)return;
@@ -1140,12 +1145,12 @@ function renderSeriesSections(){
 function discover(){
   if(highlightView){const type=highlightView;const rows=highlightsResults.filter(item=>item.type===type);main.innerHTML=`<div class="discovery-list-heading"><button class="secondary" id="highlights-back" aria-label="Voltar">${icon('arrow-left-line')}</button><div><h1>${type==='movie'?'Filmes em destaque':'Séries em destaque'}</h1><p class="muted">Catálogo Cinemeta</p></div></div>${rows.length?grid(rows):'<p class="muted">Nenhum título disponível agora.</p>'}`;$('#highlights-back').onclick=()=>window.CenaBack();wireImages();return;}
   if(topRatedView){const type=topRatedView;const rows=topRatedResults.filter(item=>item.type===type);main.innerHTML=`<div class="discovery-list-heading"><button class="secondary" id="top-rated-back" aria-label="Voltar">${icon('arrow-left-line')}</button><div><h1>${type==='movie'?'100 melhores filmes':'100 melhores séries'}</h1><p class="muted">Nota IMDb via Cinemeta</p></div></div>${rows.length?grid(rows):'<p class="muted">Nenhum título disponível agora.</p>'}`;$('#top-rated-back').onclick=()=>window.CenaBack();wireImages();return;}
-  main.innerHTML=`<h1>Descobrir</h1><div class="chips discover-chips"><button class="chip ${discoveryMode==='recommend'?'selected':''}" data-discovery-mode="recommend">Para você</button><button class="chip ${discoveryMode==='series'?'selected':''}" data-discovery-mode="series">Suas séries</button></div>${discoveryMode==='series'?'<section id="series-discovery"></section><section class="panel" id="calendar-panel"></section>':`<section id="discovery-highlights" aria-label="Destaques"></section><section id="discovery-top-rated" aria-label="100 melhores"></section><p class="muted">Novas histórias a partir do que você gosta. Abra um título para dar seu feedback.</p><details class="recommendation-explanation"><summary>Como as sugestões funcionam</summary><p class="muted">Gêneros, temas, elenco, assistidos e suas notas ajudam nas escolhas. Gostei reforça seu gosto; Não combina e Já assisti retiram o título das próximas sugestões.</p></details><div class="chips discover-chips"><button class="chip ${discoveryFilter==='all'?'selected':''}" data-discovery-filter="all">Tudo</button><button class="chip ${discoveryFilter==='movie'?'selected':''}" data-discovery-filter="movie">Filmes</button><button class="chip ${discoveryFilter==='series'?'selected':''}" data-discovery-filter="series">Séries</button></div><div class="actions"><button class="secondary" id="refresh-recommendations">Mostrar outras sugestões</button></div><div id="recommendation-status" class="muted" role="status"></div><div id="recommendation-grid"></div><p class="muted">Abra uma indicação para ver detalhes e adicionar a Quero assistir. Com o Trakt conectado, ela segue para sua lista usada no Nuvio.</p>`}`;
+  main.innerHTML=`<h1>Descobrir</h1><div class="chips discover-chips"><button class="chip ${discoveryMode==='recommend'?'selected':''}" data-discovery-mode="recommend">Para você</button><button class="chip ${discoveryMode==='series'?'selected':''}" data-discovery-mode="series">Suas séries</button></div>${discoveryMode==='series'?'<section id="series-discovery"></section><section class="panel" id="calendar-panel"></section>':`<section id="discovery-highlights" aria-label="Destaques"></section><section id="discovery-top-rated" aria-label="100 melhores"></section><p class="muted">Novas histórias a partir do que você gosta. Toque em Não combina ou Já assisti direto no cartão para ensinar a IA.</p><section class="taste-profile" id="taste-profile" aria-label="Seu perfil de gosto"></section><details class="recommendation-explanation"><summary>Como as sugestões funcionam</summary><p class="muted">Gêneros, temas, elenco, assistidos e suas notas ajudam nas escolhas. Gostei reforça seu gosto; Não combina e Já assisti retiram o título das próximas sugestões.</p></details><div class="chips discover-chips"><button class="chip ${discoveryFilter==='all'?'selected':''}" data-discovery-filter="all">Tudo</button><button class="chip ${discoveryFilter==='movie'?'selected':''}" data-discovery-filter="movie">Filmes</button><button class="chip ${discoveryFilter==='series'?'selected':''}" data-discovery-filter="series">Séries</button></div><div class="actions"><button class="secondary" id="refresh-recommendations">Mostrar outras sugestões</button></div><div id="recommendation-status" class="muted" role="status"></div><div id="recommendation-grid"></div><p class="muted">Abra uma indicação para ver detalhes e adicionar a Quero assistir. Com o Trakt conectado, ela segue para sua lista usada no Nuvio.</p>`}`;
   document.querySelectorAll('[data-discovery-mode]').forEach(button=>button.onclick=()=>{discoveryMode=button.dataset.discoveryMode;discover();});
   document.querySelectorAll('[data-discovery-filter]').forEach(button=>button.onclick=()=>{discoveryFilter=button.dataset.discoveryFilter;discover();});
   renderSeriesSections();
   if($('#refresh-recommendations'))$('#refresh-recommendations').disabled=discoveryRefreshing;
-  if(discoveryMode==='recommend'){renderHighlights();loadHighlights();renderTopRated();loadTopRated();$('#refresh-recommendations').onclick=()=>loadRecommendations(true);renderRecommendations();if(!discoveryInfo||discoveryFingerprint!==tasteFingerprint()||Date.now()-discoveryInfo.at>=12*3600000)loadRecommendations();}
+  if(discoveryMode==='recommend'){renderTasteProfile();renderHighlights();loadHighlights();renderTopRated();loadTopRated();$('#refresh-recommendations').onclick=()=>loadRecommendations(true);renderRecommendations();if(!discoveryInfo||discoveryFingerprint!==tasteFingerprint()||Date.now()-discoveryInfo.at>=12*3600000)loadRecommendations();}
 }
 function renderHighlights(){
  const target=$('#discovery-highlights');if(!target)return;
@@ -1179,6 +1184,35 @@ function renderRecommendations(){
   const status=$('#recommendation-status');if(status&&discoveryInfo)status.textContent=`${discoveryInfo.seedCount?'Baseado em '+discoveryInfo.seedCount+' títulos do seu catálogo.':'Descobertas do catálogo para começar.'} ${discoveryInfo.stale?'Mostrando a última consulta salva. ':''}Atualizado em ${new Date(discoveryInfo.at).toLocaleString('pt-BR')}.`;
   wireImages();
 }
+function wireCardFeedback(root,rows){
+ const byKey=new Map(rows.map(item=>[item.type+':'+item.id,item]));
+ for(const button of root.querySelectorAll('[data-card-feedback]')){
+  if(button.dataset.wired)continue;button.dataset.wired='1';
+  button.onclick=()=>{
+   const item=byKey.get(button.dataset.type+':'+button.dataset.id);if(!item)return;
+   const value=button.dataset.cardFeedback;
+   const applied=applyCardFeedback(storage,item,value);
+   recordSuggestionOutcome(storage,item,value);
+   const before=discoveryResults;
+   discoveryResults=discoveryResults.filter(row=>row.type!==item.type||row.id!==item.id);
+   discoveryInfo=null;discoveryFingerprint='';
+   if(tab==='discover')renderRecommendations();if(tab==='home')renderHomeRecommendations();
+   toast(value==='dislike'?'Não combina. Vou considerar nas próximas sugestões.':'Marcado como já assisti nas sugestões.',{undo:async()=>{applied.undo();removeSuggestionOutcome(storage,item,value);discoveryResults=before;if(tab==='discover')renderRecommendations();if(tab==='home')renderHomeRecommendations();toast('Preferência desfeita.');}});
+  };
+ }
+}
+function renderTasteProfile(){
+ const target=$('#taste-profile');if(!target)return;
+ let notes={};try{notes=JSON.parse(storage.getItem('cena.story.notes.v1')||'{}')||{};}catch{}
+ const profile=buildTasteProfile({items,feedback:readFeedback(storage),notes,adjustments:readTasteAdjustments(storage),limit:8});
+ const group=(title,kind,rows)=>rows.length?`<div class="taste-group"><strong>${title}</strong><div class="taste-chips">${rows.map(row=>`<button type="button" class="taste-chip" data-taste-kind="${kind}" data-taste-name="${escape(row.name)}" data-state="${row.adjustment||''}" aria-label="${escape(row.name)}${row.adjustment==='boost'?', destacado':row.adjustment==='veto'?', vetado':''}. Toque para ajustar.">${escape(row.name)}<span class="taste-weight">${row.titles?row.titles+(row.titles===1?' título':' títulos'):''}</span></button>`).join('')}</div></div>`:'';
+ target.innerHTML=`<h2>Seu gosto</h2><p class="muted">O que o CENA aprendeu com você. Toque num gênero ou ator para destacar, toque de novo para vetar, outra vez para voltar ao normal.</p>${group('Gêneros','genre',profile.genres)}${group('Atores','actor',profile.actors)}${!profile.genres.length&&!profile.actors.length?'<p class="muted">Assista e avalie títulos para o perfil aparecer aqui.</p>':''}`;
+ for(const chip of target.querySelectorAll('[data-taste-kind]'))chip.onclick=()=>{
+  const next=chip.dataset.state===''?'boost':chip.dataset.state==='boost'?'veto':null;
+  setTasteAdjustment(storage,chip.dataset.tasteKind,chip.dataset.tasteName,next);
+  discoveryInfo=null;discoveryFingerprint='';renderTasteProfile();loadRecommendations();
+ };
+}
 function patchRecommendationCards(target,rows){
  const current=new Map([...target.querySelectorAll('.poster-card')].map(card=>[card.querySelector('[data-artwork-key]')?.dataset.artworkKey,card]));
  if(!rows.length){
@@ -1201,19 +1235,20 @@ function patchRecommendationCards(target,rows){
   nextSection=section.nextElementSibling;
   const rail=section.querySelector('.poster-rail');let next=rail.firstElementChild;
   for(const item of shelf.items){
-   let card=current.get(`${item.type}:${item.id}`);current.delete(`${item.type}:${item.id}`);
+   let card=current.get(`${item.type}:${item.id}`);current.delete(`${item.type}:${item.id}`);const wrap=card?.closest('.rec-card-wrap')||card;
    if(!card){const template=document.createElement('template');template.innerHTML=grid([item],true);card=template.content.querySelector('.poster-card');}
    updateViewingRibbon(card,item);
    artworkModels.set(`${item.type}:${item.id}`,item);ratingModels.set(`${item.type}:${item.id}`,item);
    const reason=card.querySelector('.recommendation-reason');if(reason&&reason.textContent!==item.recommendationReason)reason.textContent=item.recommendationReason;
-   if(card!==next)rail.insertBefore(card,next);next=card.nextElementSibling;
+   if(wrap!==next)rail.insertBefore(wrap,next);next=wrap.nextElementSibling;
   }
   while(next){const stale=next;next=next.nextElementSibling;stale.remove();}
  }
  for(const section of existing.values())section.remove();
- for(const card of current.values())card.remove();
+ for(const card of current.values())(card.closest('.rec-card-wrap')||card).remove();
+ wireCardFeedback(target,rows);
 }
-function tasteFingerprint(){return JSON.stringify(items.map(({id,type,status,watchedEpisodes})=>({id,type,status,watchedEpisodes})))+(storage.getItem('cena.story.notes.v1')||'')+(storage.getItem('cena.feedback.v1')||'');}
+function tasteFingerprint(){return JSON.stringify(items.map(({id,type,status,watchedEpisodes})=>({id,type,status,watchedEpisodes})))+(storage.getItem('cena.story.notes.v1')||'')+(storage.getItem('cena.feedback.v1')||'')+(storage.getItem('cena.taste-profile.v1')||'');}
 async function loadRecommendations(force=false){
  const status=$('#recommendation-status'),button=$('#refresh-recommendations');if(!status||discoveryRefreshing)return;
  const ticket=++discoveryRequest,selectedFilter=discoveryFilter;
@@ -1232,6 +1267,20 @@ async function loadRecommendations(force=false){
  finally{discoveryRefreshing=false;doneBusy(true,'Atualizado');}
 }
 let scanMatches=null;
+let captureStage=null;
+function setCaptureStage(id){
+ const order=CAPTURE_STAGES.map(stage=>stage.id);
+ if(id&&captureStage&&order.indexOf(id)<order.indexOf(captureStage))return;
+ captureStage=id;paintCaptureStages();
+}
+function paintCaptureStages(){
+ const host=$('#capture-stages');if(!host)return;
+ host.hidden=!captureStage;
+ host.innerHTML=captureStage?captureStageStates(captureStage).map(stage=>`<li class="capture-stage ${stage.state}"><span class="stage-mark" aria-hidden="true">${stage.state==='done'?icon('check-line',13):''}</span>${escape(stage.label)}</li>`).join(''):'';
+ const frame=$('.scan-frame');
+ if(frame){let line=frame.querySelector('.scanline');if(captureStage&&!line){line=document.createElement('span');line.className='scanline';line.setAttribute('aria-hidden','true');frame.append(line);}if(!captureStage)line?.remove();}
+}
+function finishCaptureStages(){if(!captureStage)return;captureStage=CAPTURE_STAGES.at(-1).id;paintCaptureStages();setTimeout(()=>{captureStage=null;paintCaptureStages();},900);}
 function renderCaptureMatches(target,response,coverLines,restoring=false){
     captureEvidence=coverLines ? response.reading || prepareCoverReading({},coverLines,cameraReading).title || coverTitlePhrase(coverLines) : '';
     searchResults = restoring ? response.items : captureMemory.prioritize(captureEvidence,response.items);
@@ -1243,8 +1292,11 @@ function renderCaptureMatches(target,response,coverLines,restoring=false){
       response:{...response,items:searchResults},lines:coverLines,query:$('#scan-query')?.value||''
     };
     const assisted = searchResults.some(item => item.suggested) || ['assisted','vision'].includes(response.mode);
-    target.innerHTML = `<div class="section-heading"><h2>${assisted ? 'Possíveis correspondências' : 'Resultados'}</h2><span class="count">${searchResults.length} ${searchResults.length===1?'título':'títulos'}</span></div>${assisted && searchResults.length ? `<p class="muted">${response.mode==='vision'?'O Gemini analisou a imagem e conferi os nomes no catálogo.':'Conferi variações do texto e pistas da capa.'} Confira a imagem e o ano antes de adicionar.</p>` : ''}${searchResults.length ? `<div id="result-grid" data-capture="${Boolean(coverLines)}">${grid(searchResults)}</div>` : '<div class="empty"><p>Nenhum título encontrado. Tente o nome original ou ajuste o texto da capa.</p></div>'}`;
+    const probable=coverLines?mostProbable(searchResults):null;
+    target.innerHTML = `<div class="section-heading"><h2>${assisted ? 'Possíveis correspondências' : 'Resultados'}</h2><span class="count">${searchResults.length} ${searchResults.length===1?'título':'títulos'}</span></div>${assisted && searchResults.length ? `<p class="muted">${response.mode==='vision'?'O Gemini analisou a imagem e conferi os nomes no catálogo.':'Conferi variações do texto e pistas da capa.'} Confira a imagem e o ano antes de adicionar.</p>` : ''}${searchResults.length ? `<div id="result-grid" data-capture="${Boolean(coverLines)}">${grid(searchResults,false,probable?probable.type+':'+probable.id:'')}</div>` : '<div class="empty"><p>Nenhum título encontrado. Tente o nome original ou ajuste o texto da capa.</p><div class="actions"><button class="secondary" id="empty-photo">Fotografar capa</button><button class="secondary" id="empty-plot">Buscar pelo enredo</button></div></div>'}`;
 
+    const emptyPhoto=target.querySelector('#empty-photo');if(emptyPhoto)emptyPhoto.onclick=()=>$('#take-photo')?.click();
+    const emptyPlot=target.querySelector('#empty-plot');if(emptyPlot)emptyPlot.onclick=()=>{const field=$('#scan-query');field?.focus();field?.select?.();};
     wireImages();
 }
 async function cameraJpeg(){
@@ -1263,13 +1315,13 @@ async function analyzeCameraOnline(){
  if(!onlineAI.configured()){toast('Conecte o Gemini no Perfil para analisar a capa.');setTab('connect');$('#online-ai-panel')?.scrollIntoView({block:'center'});return;}
  if(!scanPhoto){toast('Escolha ou fotografe uma capa primeiro.');return;}
  const sequence=cameraSequence,generation=++searchGeneration,status=$('#camera-ai-status'),button=$('#camera-ai-action');cameraAttempt=sequence;
- const doneBusy=setButtonBusy(button,'Analisando…');if(status)status.textContent='Enviando o recorte ao Gemini e conferindo os nomes no catálogo…';
+ const doneBusy=setButtonBusy(button,'Analisando…');setCaptureStage('lendo-texto');if(status)status.textContent='Enviando o recorte ao Gemini e conferindo os nomes no catálogo…';
  try{
   const image=await cameraJpeg();if(sequence!==cameraSequence)return;
   const hints=await onlineAI.identifyCover(image,cameraLines,cameraRegions);
   if(sequence!==cameraSequence||generation!==searchGeneration||tab!=='scan')return;
   const selectedReading=prepareCoverReading(hints,cameraLines,cameraReading);showCameraReading({...selectedReading.reading,title:selectedReading.title});
-  const rows=await verifyCameraTitles(hints,cameraLines,{enrich:enrichCameraTitle,reading:cameraReading});
+  const rows=await verifyCameraTitles(hints,cameraLines,{enrich:enrichCameraTitle,reading:cameraReading,onStage:setCaptureStage});finishCaptureStages();
   const readTitle=selectedReading.title||rows[0]?.name||'';
   if(sequence!==cameraSequence||generation!==searchGeneration||tab!=='scan')return;
   if(rows.length){renderCaptureMatches($('#search-results'),{items:rows,mode:'vision',reading:selectedReading.title},cameraLines);if(status?.isConnected)status.textContent='Análise concluída. Confira o título, o ano e a capa antes de adicionar.';}
@@ -1311,15 +1363,15 @@ async function runSearch(query, coverLines = null) {
     target.querySelector('[data-retry-search]').onclick=()=>runSearch(query,coverLines);
   },SKELETON_TIMEOUT_MS);
   try {
-    const response = coverLines && apiBase === 'local' ? { items: await identifyCover(coverLines,abortableFetch(controller.signal),{enrich:enrichCameraTitle}), mode: 'assisted' } : await api(`/api/search?q=${encodeURIComponent(query)}`,{signal:controller.signal});
+    const response = coverLines && apiBase === 'local' ? { items: await identifyCover(coverLines,abortableFetch(controller.signal),{enrich:enrichCameraTitle,onStage:setCaptureStage}), mode: 'assisted' } : await api(`/api/search?q=${encodeURIComponent(query)}`,{signal:controller.signal});
     if (generation !== searchGeneration || !target.isConnected) return;
     renderCaptureMatches(target,response,coverLines);
     if(coverLines&&(!searchResults.length||!coverTitlePhrase(coverLines)||!searchResults.some(item=>item.matchScore>=.72&&!item.partialTitle&&!item.ambiguousTitle))&&cameraAuto()&&onlineAI.configured()&&scanPhoto&&cameraAttempt!==cameraSequence){analyzeCameraOnline();return;}
 
     if (native && coverLines && searchResults.some(item => item.poster) && typeof window.CenaAndroid.compareCovers === 'function') {
-      target.insertAdjacentHTML('beforeend', '<div id="vision-status" class="notice" role="status">Comparando as capas com IA no aparelho…</div>');
+      setCaptureStage('comparando-capas');target.insertAdjacentHTML('beforeend', '<div id="vision-status" class="notice" role="status">Comparando as capas com IA no aparelho…</div>');
       window.CenaAndroid.compareCovers(String(generation), JSON.stringify(searchResults.filter(item => item.poster).slice(0,4).map(item => ({ id: item.id, poster: item.poster }))));
-    }
+    } else if(coverLines) finishCaptureStages();
   } catch (error) {
     if (generation !== searchGeneration || !target.isConnected) return;
     const message=apiBase==='local'?(!navigator.onLine?'Sem conexão com a internet.':'Não consegui consultar o catálogo agora.'):error.message;
@@ -1333,7 +1385,7 @@ function scan() {
       <div class="scan-studio-kicker"><span class="scan-studio-dot" aria-hidden="true"></span>CENA VISION <span class="scan-kicker-divider">/</span> CAPTURA INTELIGENTE</div>
       <h1>Descubra pelo <span>olhar.</span></h1>
       <p>Aponte para uma capa de filme ou série. O CENA reconhece e encontra o título para você.</p>
-      ${scanPhoto?`<div class="scan-frame"><img src="${escape(scanPhoto)}" alt="Foto da capa escolhida"></div>`:`<div class="scan-viewfinder" aria-hidden="true">
+      ${scanPhoto?`<div class="scan-frame"><img src="${escape(scanPhoto)}" alt="Foto da capa escolhida">${captureStage?'<span class="scanline" aria-hidden="true"></span>':''}</div><ol class="capture-stages" id="capture-stages" aria-label="Etapas da identificação" ${captureStage?'':'hidden'}></ol>`:`<div class="scan-viewfinder" aria-hidden="true">
         <svg viewBox="0 0 112 84"><path d="M27 10H12v15m73-15h15v15M12 59v15h15m73-15v15H85"/><rect x="39" y="18" width="34" height="48" rx="4"/><path d="m43 52 7-8 7 6 6-10 6 8M47 57h18"/><circle cx="50" cy="33" r="3"/></svg>
         <span class="scan-sweep"></span>
       </div>`}
@@ -1351,7 +1403,7 @@ function scan() {
     <section class="scan-manual scan-search-panel"><div class="scan-search-heading"><span class="scan-search-symbol" aria-hidden="true">${icon('search-line')}</span><div><strong>Já sabe o nome?</strong><p>Encontre o título direto no catálogo.</p></div></div>
       <form id="scan-search">
         <label for="scan-query">Filme ou série</label>
-        <div class="search-row"><textarea id="scan-query" rows="1" placeholder="Nome do filme ou série" minlength="2" maxlength="150" required></textarea><button class="primary">Buscar</button></div>
+        <div class="search-row"><textarea id="scan-query" rows="1" placeholder="Nome do filme ou série" minlength="2" maxlength="150" required></textarea><button type="button" class="search-clear" id="scan-clear" aria-label="Limpar busca">${icon('close-line')}</button><button class="primary">Buscar</button></div>
       </form>
       <div id="detected-lines"></div>
       <p class="notice" data-search-preview ${config?.searchMode==='sample'?'':'hidden'}>Busca de demonstração com títulos de amostra. Configure a TMDB no servidor para consultar o catálogo.</p><div id="search-results"></div>
@@ -1360,7 +1412,8 @@ function scan() {
   $('#camera-ai-action').onclick=analyzeCameraOnline;$('#camera-ai-auto').onchange=e=>storage.setItem('cena.camera.online.v1',JSON.stringify(e.target.checked));
   $('#take-photo').onclick = () => { cameraSequence++;if (native) window.CenaAndroid.scanCover(); else { $('#photo-input').setAttribute('capture', 'environment'); $('#photo-input').click(); } };
   $('#pick-image').onclick = () => { cameraSequence++;if (native) window.CenaAndroid.pickImage(); else { $('#photo-input').removeAttribute('capture'); $('#photo-input').click(); } };
-  bindSearch($('#scan-search'),$('#scan-query'));
+  bindSearch($('#scan-search'),$('#scan-query'));paintCaptureStages();
+  $('#scan-clear').onclick=()=>{cancelSearch();titleSearch.clear();$('#scan-query').value='';$('#search-results').replaceChildren();scanMatches=null;setCaptureStage(null);$('#scan-query').focus();};
   if(scanPhoto&&scanMatches){
     $('#scan-query').value=scanMatches.query;
     renderCaptureMatches($('#search-results'),scanMatches.response,scanMatches.lines,true);
@@ -1380,7 +1433,7 @@ window.CenaNativeResult = result => {
   if (result.error) { toast(result.error); return; }
   if ($('#detail').open) $('#detail').close();
   cameraSequence++;scanMatches=null;if(scanPhoto.startsWith('blob:'))URL.revokeObjectURL(scanPhoto);scanPhoto=typeof result.image==='string'&&result.image.startsWith('data:image/jpeg;base64,')?result.image:'';
-  const input = coverInput(result);cameraLines=input.lines;cameraReading=input.reading;cameraRegions=Array.isArray(result.regions)?result.regions:[];
+  setCaptureStage('lendo-texto');const input = coverInput(result);cameraLines=input.lines;cameraReading=input.reading;cameraRegions=Array.isArray(result.regions)?result.regions:[];
   setTab('scan');showCameraReading(cameraReading);
   const lines = (result.lines || []).filter(line => typeof line === 'string' && line.trim().length > 2);
   detectedLines = [...new Set(lines)].slice(0, 6);
@@ -1401,13 +1454,13 @@ window.CenaVisualResult = result => {
     if(scanMatches)scanMatches.response.items=searchResults;
     const area = $('#result-grid');
     if (area) {
-      area.innerHTML = grid(searchResults);
+      const probable=mostProbable(searchResults);area.innerHTML = grid(searchResults,false,probable?probable.type+':'+probable.id:'');
 
       wireImages();
     }
-    status.textContent = 'IA visual local: comparei sua imagem com as capas encontradas. Confirme o título e o ano antes de adicionar.';
+    finishCaptureStages();status.textContent = 'IA visual local: comparei sua imagem com as capas encontradas. Confirme o título e o ano antes de adicionar.';
   } else {
-    status.textContent = result.status === 'no-references' ? 'Não encontrei capas disponíveis para comparar. Confira as sugestões pelo texto.' : (!visualModelState.available?'Comparação visual opcional: baixe o modelo em Conectar. A busca pelo texto continua funcionando.':'A comparação visual não ficou disponível neste aparelho. As sugestões pelo texto continuam disponíveis.');
+    finishCaptureStages();status.textContent = result.status === 'no-references' ? 'Não encontrei capas disponíveis para comparar. Confira as sugestões pelo texto.' : (!visualModelState.available?'Comparação visual opcional: baixe o modelo em Conectar. A busca pelo texto continua funcionando.':'A comparação visual não ficou disponível neste aparelho. As sugestões pelo texto continuam disponíveis.');
   }
 };
 
@@ -1456,6 +1509,7 @@ async function save(item, status = 'watchlist', capture = null, options = {}) {
       return 'queued';
     }
     items = result.items;
+    if(item.recommendationReason)recordSuggestionOutcome(storage,item,status);
     markLibrarySaved();
     sendTraktInventory();
     const message=status==='watched'?'Marcado como assistido.':'Adicionado à sua lista.';
@@ -1770,7 +1824,7 @@ function showDetailContent(item, enriched = false, capture = null) {
 
   const captureReview = capture ? `<section class="capture-review" aria-label="Resultado da captura">
     <h3>Por que este título?</h3><p>${capture.reading ? `Texto usado na busca <strong>${escape(capture.reading)}</strong>. ` : ''}${item.aiAssisted ? 'A análise da imagem sugeriu este título para conferência no catálogo.' : 'Este título apareceu na busca pelas pistas da capa.'} Confira o ano e o cartaz.</p>
-    <h3>A identificação está correta?</h3><div class="actions"><button class="secondary" id="capture-correct" aria-pressed="${Boolean(capture.confirmed)}">Correto</button><button class="secondary" id="capture-wrong">Errado</button></div>
+    <h3>A identificação está correta?</h3><div class="actions"><button class="primary capture-correct-primary" id="capture-correct" aria-pressed="${Boolean(capture.confirmed)}">Correto</button><button class="secondary" id="capture-wrong">Errado</button></div>
     <p class="muted" id="capture-verdict" role="status">${capture.remembered ? 'Confirmação guardada neste aparelho.' : capture.confirmed ? 'Identificação confirmada neste resultado.' : ''}</p>
   </section>` : '';
   // Rodada 3 (tópicos 6+22): primário contextual fixo no rodapé, grade
@@ -1808,6 +1862,7 @@ function showDetailContent(item, enriched = false, capture = null) {
       $('#capture-verdict').textContent=remembered?'Confirmação guardada neste aparelho.':'Identificação confirmada neste resultado.';
     };
     $('#capture-wrong').onclick = () => {
+      const vetoed=captureMemory.veto(capture.reading,item);
       const results = $('#result-grid[data-capture="true"]');
       if(results){
         searchResults=searchResults.filter(row=>row.id!==item.id||row.type!==item.type);
@@ -1819,7 +1874,7 @@ function showDetailContent(item, enriched = false, capture = null) {
       }
       $('#detail').close();
       (results?.querySelector('button') || $('#scan-query'))?.focus();
-      toast('Correspondência descartada.');
+      if(vetoed)toast('Não vou sugerir este título para esta capa de novo.',{undo:async()=>{captureMemory.removeVeto(capture.reading,item);toast('Veto desfeito.');}});else toast('Correspondência descartada.');
     };
   }
   if ($('#mark-status')) $('#mark-status').onclick = async event => {const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item, saved.status === 'watched' ? 'watchlist' : 'watched', capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#detail-primary,#add-title,#mark-status');};
@@ -1938,7 +1993,7 @@ function localConnection() {
     </div></details> ${native&&apiBase!=='local'?'<button class="secondary" id="manage-remote-list">Gerenciar catálogo remoto</button>':''}<div class="panel" id="update-panel"><h2>Atualizações do CENA</h2><p id="update-status">Confira novas versões do aplicativo.</p><div class="actions"><button class="secondary" id="update-check">Verificar atualização</button><button class="primary" id="update-install" hidden>Atualizar</button></div></div><div class="panel" id="streaming-panel"><h2>TMDB · Onde assistir</h2><p id="streaming-status"></p><p>Para mostrar os serviços no Brasil, use uma chave de API v3 gratuita da sua conta TMDB. <a href="https://www.themoviedb.org/settings/api" target="${native?'_self':'_blank'}" rel="noopener noreferrer">Criar ou consultar chave no TMDB</a>. Dados de disponibilidade: JustWatch via TMDB.</p><form id="streaming-form"><label for="streaming-key">Chave de API v3 do TMDB</label><input id="streaming-key" type="password" autocomplete="off" minlength="32" maxlength="32" required><button class="secondary" type="submit">Conectar TMDB</button></form></div>
     <div class="panel"><h2>Trakt · somente leitura</h2><p>Trakt → CENA → Nuvio, mediante confirmação da cópia. O CENA não modifica sua conta Trakt. Importe o histórico somente quando desejar.</p></div>
     <div class="panel" id="sync-summary"></div><div class="panel" id="vision-model-panel"></div><div class="panel" id="trakt-panel"></div>
-    <section class="panel"><h2>Memória das capturas</h2><p>O CENA guarda o título lido e o filme confirmado neste aparelho.</p><button class="secondary" id="clear-capture-memory" ${captureMemory.size()?'':'disabled'}>Apagar confirmações locais</button><p class="muted" id="capture-memory-status" role="status"></p></section><div class="panel" id="nuvio-panel"></div><section class="panel" id="nuvio-copy"></section><div class="panel" id="stremio-panel"></div><div class="panel" id="local-ai-panel"></div><div class="panel" id="online-ai-panel"></div>
+    <section class="panel"><h2>Memória das capturas</h2><p>O CENA guarda o título lido, o filme confirmado e os títulos que você marcou como errados para cada capa, neste aparelho.</p><button class="secondary" id="clear-capture-memory" ${(captureMemory.size()+captureMemory.vetoSize())?'':'disabled'}>Apagar confirmações e vetos locais</button><p class="muted" id="capture-memory-status" role="status"></p></section><div class="panel" id="nuvio-panel"></div><section class="panel" id="nuvio-copy"></section><div class="panel" id="stremio-panel"></div><div class="panel" id="local-ai-panel"></div><div class="panel" id="online-ai-panel"></div>
     <div class="panel"><h2>${icon('check-line')} Já assistido</h2><p>O CENA consulta os assistidos do Trakt e do Nuvio. A importação completa do histórico Trakt só começa ao tocar em Importar histórico. Abrir um filme não marca como assistido.</p><p>Para séries, mostramos os episódios vistos: um episódio não marca a série inteira como concluída.</p><p class="muted">A consulta de progresso e novidades é independente da importação manual do histórico. As novidades aparecem em Suas séries, no Início e em Descobrir.</p></div>
     <div class="panel"><h2>Stories</h2><p>Abra o filme → Criar Story → escolha a frase → Compartilhar ou Salvar imagem. No Instagram, escolha Stories e conclua a publicação.</p></div>
     <details class="panel"><summary>Catálogo remoto opcional</summary><p>Esta opção cria outra lista num servidor próprio. Não envia automaticamente sua lista local nem substitui a biblioteca Trakt.</p><form id="local-server-form"><input id="local-server-url" type="url" placeholder="https://seu-servidor.exemplo" required><button class="secondary" type="submit">Conectar servidor</button></form></details>`;
@@ -1974,11 +2029,11 @@ function localConnection() {
       button.textContent='Apagar mesmo';
       status.textContent=irreversibleConfirmText(`${captureMemory.size()} ${captureMemory.size()===1?'confirmação local':'confirmações locais'}`,'As identificações guardadas neste aparelho somem.');
       status.classList.add('confirm-irreversible');
-      setTimeout(()=>{if(button.isConnected&&button.dataset.confirming==='true'){delete button.dataset.confirming;button.textContent='Apagar confirmações locais';status.textContent='';status.classList.remove('confirm-irreversible');}},8000);
+      setTimeout(()=>{if(button.isConnected&&button.dataset.confirming==='true'){delete button.dataset.confirming;button.textContent='Apagar confirmações e vetos locais';status.textContent='';status.classList.remove('confirm-irreversible');}},8000);
       return;
     }
-    try{captureMemory.clear();button.disabled=true;button.textContent='Apagar confirmações locais';status.textContent='Confirmações apagadas.';status.classList.remove('confirm-irreversible');}
-    catch{status.textContent='Não consegui apagar as confirmações. Tente novamente.';}
+    try{captureMemory.clear();button.disabled=true;button.textContent='Apagar confirmações e vetos locais';status.textContent='Confirmações e vetos apagados.';status.classList.remove('confirm-irreversible');}
+    catch{status.textContent='Não consegui apagar as confirmações e vetos. Tente novamente.';}
   };
   window.CenaAndroid?.visionModelState?.();stremioPanel.mount($('#stremio-panel'));renderLocalAI();renderSync();renderVisionModel();renderNuvioPanel($('#nuvio-panel'),nuvioState,window.CenaAndroid);
   onlineAI.mount($('#online-ai-panel'));

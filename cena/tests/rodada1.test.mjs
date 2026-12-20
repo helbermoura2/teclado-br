@@ -594,3 +594,35 @@ test('Estados: toast Desfazer, vazio por status, confirmação só no irreversí
   assert.match(app, /irreversibleConfirmText/);
   assert.match(app, /librarySavedLabel/);
 });
+
+// ---- Loop da IA + Capturar (0.28.46): tópicos 28+29+9 aprovados ----
+
+test('Loop/Capturar: feedback no cartão, perfil editável, etapas e selo', async () => {
+  const [css, index, app] = await Promise.all([
+    web('loop.css'), web('index.html'), web('app.js')]);
+  assert.ok(index.indexOf('discover.css') > -1 &&
+    index.indexOf('discover.css') < index.indexOf('loop.css'),
+    'loop.css fora da ordem de carga');
+  for (const marker of ['card-feedback', 'taste-chip', 'capture-stage',
+    'scanline', 'most-probable-badge', 'prefers-reduced-motion']) {
+    assert.ok(css.includes(marker), `loop.css sem ${marker}`);
+  }
+  // Feedback em um toque no cartão, com Desfazer e desfecho local.
+  assert.match(app, /data-card-feedback="dislike"/);
+  assert.match(app, /data-card-feedback="seen"/);
+  assert.match(app, /applyCardFeedback\(storage,item,value\)/);
+  assert.match(app, /recordSuggestionOutcome/);
+  assert.ok(!app.includes('Abra um título para dar seu feedback'),
+    'feedback só na ficha voltou');
+  // Perfil de gosto visível e editável no Descobrir.
+  assert.match(app, /id="taste-profile"/);
+  assert.match(app, /buildTasteProfile\(/);
+  assert.match(app, /setTasteAdjustment\(storage/);
+  // Capturar: etapas reais, selo só com limiar, Correto primário, veto.
+  assert.match(app, /captureStageStates\(captureStage\)/);
+  assert.match(app, /onStage:setCaptureStage/);
+  assert.match(app, /mostProbable\(searchResults\)/);
+  assert.match(app, /class="primary capture-correct-primary" id="capture-correct"/);
+  assert.match(app, /captureMemory\.veto\(capture\.reading,item\)/);
+  assert.match(app, /id="scan-clear"/);
+});

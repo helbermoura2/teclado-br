@@ -1,0 +1,41 @@
+/* Rodada loop da IA (28+29) + Capturar (9): feedback no cartão,
+   perfil de gosto editável, etapas reais, scanline, selo mais provável.
+   Só transform/opacity; reduced-motion desliga. */
+.rec-card-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
+.poster-rail .rec-card-wrap{flex:0 0 auto;width:calc((100% - 24px)/3)}
+@media(min-width:700px){.poster-rail .rec-card-wrap{width:180px}}
+.rec-card-wrap .poster-card{width:100%}
+.card-feedback{display:flex;gap:6px}
+.card-feedback button{flex:1;min-height:44px;padding:6px 4px;border-radius:999px;border:1px solid var(--border,#3a2b52);background:var(--surface,#17102a);color:var(--text-2,#cbbfe8);font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:transform .15s ease,background .15s ease}
+.card-feedback button:active{transform:scale(.96)}
+.card-feedback button.selected{background:var(--violet-500,#7c4dff);color:#fff;border-color:transparent}
+.taste-profile{margin:12px 0;padding:14px;border:1px solid var(--border,#3a2b52);border-radius:20px;background:var(--surface,#17102a)}
+.taste-profile h2{margin:0 0 4px;font-size:18px}
+.taste-profile .taste-group{margin-top:10px}
+.taste-profile .taste-group strong{display:block;font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-3,#9a8bc0);margin-bottom:6px}
+.taste-chips{display:flex;flex-wrap:wrap;gap:6px}
+.taste-chip{min-height:44px;padding:6px 12px;border-radius:999px;border:1px solid var(--border,#3a2b52);background:transparent;color:var(--text-2,#cbbfe8);font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:transform .15s ease,opacity .15s ease}
+.taste-chip:active{transform:scale(.96)}
+.taste-chip[data-state="boost"]{background:var(--violet-500,#7c4dff);color:#fff;border-color:transparent}
+.taste-chip[data-state="veto"]{opacity:.45;text-decoration:line-through}
+.taste-chip .taste-weight{font-variant-numeric:tabular-nums;opacity:.75;font-size:12.5px}
+.capture-stages{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.capture-stage{display:flex;align-items:center;gap:10px;color:var(--text-3,#9a8bc0);font-size:14px;opacity:.55;transition:opacity .2s ease}
+.capture-stage .stage-mark{width:24px;height:24px;flex:0 0 24px;border-radius:999px;border:1px solid var(--border,#3a2b52);display:inline-flex;align-items:center;justify-content:center}
+.capture-stage.active{opacity:1;color:var(--text-1,#f4efff)}
+.capture-stage.active .stage-mark{border-color:var(--violet-400,#9d7bff)}
+.capture-stage.active .stage-mark::after{content:"";width:8px;height:8px;border-radius:999px;background:var(--violet-400,#9d7bff);animation:stage-pulse 1s ease-in-out infinite}
+.capture-stage.done{opacity:1;color:var(--text-2,#cbbfe8)}
+.capture-stage.done .stage-mark{background:var(--success,#2fbf71);border-color:transparent;color:#06130c}
+@keyframes stage-pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.5}}
+.scan-frame{position:relative;overflow:hidden}
+.scan-frame .scanline{position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--violet-300,#c4a8ff),transparent);box-shadow:0 0 18px 4px rgba(157,123,255,.55);animation:scanline-move 2.2s ease-in-out infinite;pointer-events:none}
+@keyframes scanline-move{0%{transform:translateY(0)}50%{transform:translateY(calc(100% + 320px))}100%{transform:translateY(0)}}
+.poster-card.most-probable{box-shadow:0 0 0 2px var(--rating-gold,#e8c15a),0 0 22px rgba(232,193,90,.35);border-radius:14px}
+.most-probable-badge{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 10px;border-radius:999px;background:var(--rating-gold,#e8c15a);color:#241a04;font-size:12.5px;font-weight:700}
+.capture-correct-primary{background:var(--violet-500,#7c4dff)!important;color:#fff!important;border-color:transparent!important}
+.search-clear{min-width:44px;min-height:44px;border-radius:999px;border:1px solid var(--border,#3a2b52);background:transparent;color:var(--text-2,#cbbfe8);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+@media(prefers-reduced-motion:reduce){
+ .card-feedback button,.taste-chip,.capture-stage{transition:none}
+ .capture-stage.active .stage-mark::after,.scan-frame .scanline{animation:none}
+}

@@ -4,7 +4,7 @@ Protótipo Android para fotografar capas ou importar prints, identificar filmes 
 
 ## Instalar pelo celular
 
-O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.45 requer Android 8 ou superior.
+O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.46 requer Android 8 ou superior.
 
 Instale sobre a edição oficial para manter os dados. Se usa uma edição antiga instalada em paralelo, exporte um backup, restaure-o na edição oficial e confira seus dados antes de desinstalar a antiga. Cada edição tem seus próprios dados.
 
@@ -16,6 +16,7 @@ Instale sobre a edição oficial para manter os dados. Se usa uma edição antig
 - **Estatísticas** usa os dados disponíveis da fonte selecionada. A cobertura pode variar conforme o histórico importado.
 - **Stories** gera cards em PNG para compartilhar.
 - **Rodada 1 (0.28.36):** primário lavanda único, alvos de toque de 44px, piso tipográfico de 11px, processando dentro do botão, skeleton de grade com shimmer e indicador deslizante da navegação inferior.
+- **Loop da IA + Capturar (0.28.46):** Não combina/Já assisti direto no cartão com Desfazer, fim do auto-recomendado, explicação multi-sinal fiel, perfil de gosto editável no Descobrir, etapas reais com scanline no Capturar, selo "Mais provável" só com limiar sustentado, Correto primário e veto persistente do Errado. Detalhes em [docs/CENA-0.28.46.md](docs/CENA-0.28.46.md).
 - **Descobrir editorial (0.28.45):** rank Playfair dourado grande no Top 100, prateleiras agrupadas pelo motivo real do motor, chips com fade nas bordas, pôster→ficha com View Transition e vazio com saídas (Ver tudo / Buscar título). Detalhes em [docs/CENA-0.28.45.md](docs/CENA-0.28.45.md).
 - **Semelhantes com 10 opções (0.28.44):** prateleira de dez, busca funda por tema, gênero e sinopse (páginas de gênero desde o topo, consultas temáticas ampliadas, mais candidatos enriquecidos), Gemini recebendo pool maior e devolvendo de seis a dez com motivo, complementação honesta até dez. Detalhes em [docs/CENA-0.28.44.md](docs/CENA-0.28.44.md).
 - **Estados completos (0.28.43):** vazio por status com próximo passo e chips forma + rótulo + contagem, toast escuro com ícone de estado e Desfazer ~6s com barra do tempo em toda ação reversível (remover/marcar, ocultar de Continuar, episódio, preferência e listas — restaurando até o que já foi para o sync), confirmação só no irreversível pelo nome, skeleton com teto ~8s virando erro com retry declarando o dado salvo. Detalhes em [docs/CENA-0.28.43.md](docs/CENA-0.28.43.md).

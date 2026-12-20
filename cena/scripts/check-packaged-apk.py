@@ -73,6 +73,13 @@ with ZipFile(apk) as archive:
     assert 'top-rank' in archive.read('assets/discover.css').decode()
     assert 'assets/discover.js' in archive.namelist()
     assert 'groupRecommendations' in archive.read('assets/discover.js').decode()
+    # Loop da IA + Capturar (0.28.46): camada e contratos embarcados.
+    assert 'assets/loop.css' in archive.namelist()
+    assert 'loop.css' in index and index.index('discover.css') < index.index('loop.css')
+    assert 'card-feedback' in archive.read('assets/loop.css').decode()
+    assert 'applyCardFeedback' in archive.read('assets/feedback.js').decode()
+    assert 'mostProbable' in archive.read('assets/identify-cover.js').decode()
+    assert 'cena.cover-veto.v1' in archive.read('assets/capture-memory.js').decode()
     identification = archive.read('assets/identify-cover.js').decode()
     assert 'compareCovers' in app and 'coverInput(result)' in app
     assert 'result.title' in identification and 'result.phrases' in identification

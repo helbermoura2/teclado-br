@@ -208,3 +208,98 @@ test('an empty identification is never cached against the next retry', async () 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('etapas do Capturar são um modelo puro, ordenado e com estado para a UI',async()=>{
+ const {CAPTURE_STAGES,captureStageStates}=await import('../web/identify-cover.js');
+ assert.deepEqual(CAPTURE_STAGES.map(stage=>stage.id),['lendo-texto','buscando-candidatos','comparando-capas']);
+ assert.deepEqual(CAPTURE_STAGES.map(stage=>stage.label),['Lendo o texto da capa','Buscando candidatos','Comparando as capas']);
+ assert.ok(Object.isFrozen(CAPTURE_STAGES));
+ assert.deepEqual(captureStageStates(null).map(stage=>stage.state),['pending','pending','pending']);
+ assert.deepEqual(captureStageStates('buscando-candidatos').map(stage=>stage.state),['done','active','pending']);
+ assert.deepEqual(captureStageStates('comparando-capas').map(stage=>stage.state),['done','done','active']);
+ assert.deepEqual(captureStageStates('inventada').map(stage=>stage.state),['pending','pending','pending']);
+});
+
+test('selo Mais provável só com limiar alto e margem sustentada',async()=>{
+ const {mostProbable,MOST_PROBABLE_MIN_SCORE,MOST_PROBABLE_MIN_MARGIN}=await import('../web/identify-cover.js');
+ assert.equal(MOST_PROBABLE_MIN_SCORE,.72);
+ assert.equal(MOST_PROBABLE_MIN_MARGIN,.04);
+ const best={id:'tt0000001',type:'movie',matchScore:.8},second={id:'tt0000002',type:'movie',matchScore:.7};
+ assert.equal(mostProbable([best,second]),best);
+ assert.equal(mostProbable([second,best]),best,'ordena sem depender da lista vir ordenada');
+ assert.equal(mostProbable([{...best,matchScore:.72},{...second,matchScore:.68}])?.id,best.id,'limiar e margem exatos sustentam o selo');
+ assert.equal(mostProbable([{...best,matchScore:.71},second]),null,'abaixo de 0,72 não há selo');
+ assert.equal(mostProbable([{...best,matchScore:.8},{...second,matchScore:.77}]),null,'margem menor que 0,04 não há selo');
+ assert.equal(mostProbable([best]),best,'candidato único acima do limiar dispensa margem');
+ assert.equal(mostProbable([{...best,partialTitle:true},second]),null);
+ assert.equal(mostProbable([{...best,ambiguousTitle:true},second]),null);
+ assert.equal(mostProbable([best,{...best}]),best,'duplicata do mesmo título não derruba a margem');
+ assert.equal(mostProbable([]),null);
+ assert.equal(mostProbable([{id:'tt0000001',type:'movie'}]),null,'sem score não há selo');
+ assert.equal(mostProbable(null),null);
+ const input=[second,best];mostProbable(input);assert.deepEqual(input,[second,best],'não muta a lista');
+});
+
+test('identifyCover emite cada etapa uma vez, só quando ela acontece',async()=>{
+ const stages=[];
+ const fetcher=async raw=>{const url=new URL(raw);let result;
+  if(url.searchParams.get('action')==='wbsearchentities')result={search:[]};
+  else if(url.searchParams.get('action')==='wbgetentities')result={entities:{Q123:film}};
+  else result=url.searchParams.get('gsrsearch')?.includes('marsh*')?{query:{pages:{1:{title:'U.S. Marshals (film)',pageprops:{wikibase_item:'Q123'},extract:'Starring Tommy Lee Jones and Wesley Snipes.'}}}}:{query:{pages:{}}};
+  return {ok:true,json:async()=>result};};
+ const result=await identifyCover(['LSMARSHAIG'],fetcher,{onStage:stage=>stages.push(stage)});
+ assert.equal(result[0].id,'tt0120873');
+ assert.deepEqual(stages,['lendo-texto','buscando-candidatos','comparando-capas']);
+ // Callback que explode não derruba a identificação; sem texto, nenhuma etapa.
+ const again=await identifyCover(['LSMARSHAIG'],fetcher,{onStage:()=>{throw Error('UI quebrada');}});
+ assert.equal(again[0].id,'tt0120873');
+ const none=[];assert.deepEqual(await identifyCover(['x'],fetcher,{onStage:stage=>none.push(stage)}),[]);
+ assert.deepEqual(none,[]);
+});
+
+test('resultado do cache não emite etapa nenhuma, porque nada aconteceu',async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async raw=>{const url=new URL(raw);let result={search:[],query:{pages:{}},metas:[]};
+  if(url.searchParams.get('action')==='wbgetentities')result={entities:{Q123:film}};
+  else if(url.searchParams.get('gsrsearch')?.includes('marsh*'))result={query:{pages:{1:{title:'U.S. Marshals (film)',pageprops:{wikibase_item:'Q123'},extract:'Starring Tommy Lee Jones and Wesley Snipes.'}}}};
+  return {ok:true,json:async()=>result};};
+ try{
+  const first=await identifyCover(['MARSHALSZZ']);
+  assert.equal(first[0]?.id,'tt0120873');
+  const stages=[];
+  const cached=await identifyCover(['MARSHALSZZ'],fetch,{onStage:stage=>stages.push(stage)});
+  assert.equal(cached[0]?.id,'tt0120873');
+  assert.deepEqual(stages,[]);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test('verifyCameraTitles emite as etapas reais da conferência no catálogo',async()=>{
+ const {verifyCameraTitles}=await import('../web/identify-cover.js');
+ const stages=[];
+ const rows=await verifyCameraTitles({titles:[{title:'Hiroshima: Out of the Ashes',year:'1990',type:'movie'}]},[],{search:async()=>[{id:'tt0099772',type:'movie',name:'Hiroshima: Out of the Ashes',year:'1990'}],onStage:stage=>stages.push(stage)});
+ assert.equal(rows[0].id,'tt0099772');
+ assert.deepEqual(stages,['lendo-texto','buscando-candidatos','comparando-capas']);
+ const empty=[];
+ assert.deepEqual(await verifyCameraTitles({titles:[],visibleText:[],uncertain:true},[],{search:async()=>[],onStage:stage=>empty.push(stage)}),[]);
+ assert.deepEqual(empty,[],'sem leitura nem candidatos, nenhuma etapa acende');
+});
+
+test('busca única guarda só a busca atual, sem recentes, e clear limpa',async()=>{
+ const {createTitleSearch,searchTolerantTitles}=await import('../web/identify-cover.js');
+ const rows=[{id:'tt7713068',type:'movie',name:'Birds of Prey',year:'2020'}];
+ const titleSearch=createTitleSearch({search:async()=>rows,identify:async()=>[]});
+ assert.equal(titleSearch.current(),null);
+ assert.deepEqual(await titleSearch.search('Aves de Rapina'),rows);
+ assert.deepEqual(titleSearch.current(),{query:'Aves de Rapina',results:rows});
+ await titleSearch.search('Outra busca');
+ assert.equal(titleSearch.current().query,'Outra busca','só a atual: nada de recentes');
+ titleSearch.clear();
+ assert.equal(titleSearch.current(),null);
+ // onStage atravessa a busca tolerante até o fallback de identificação.
+ const stages=[];let forwarded=null;
+ const recovered=await searchTolerantTitles('Aves de Rapina',{search:async()=>rows,identify:async(lines,fetcher,options)=>{forwarded={lines,fetcher,options};options.onStage('comparando-capas');return rows;},onStage:stage=>stages.push(stage)});
+ assert.deepEqual(recovered,rows);
+ assert.deepEqual(forwarded.lines,['Aves de Rapina']);
+ assert.equal(forwarded.fetcher,undefined);
+ assert.deepEqual(stages,['buscando-candidatos','comparando-capas']);
+});
