@@ -67,7 +67,10 @@ class AssetsUpgradeTest {
             evaluate(scenario, "document.querySelector('nav [data-tab=scan]').click(); true")
             until(scenario, "document.querySelector('#pick-image') !== null")
             until(scenario, "document.querySelector('#scan-query')?.tagName === 'TEXTAREA'")
-            until(scenario, "document.querySelector('main h1')?.textContent.includes('Capturar') === true")
+            // Scan heading is the studio line shipped in 0.28.45 (also
+            // asserted verbatim by check-packaged-apk.py); expecting the
+            // old 'Capturar' title timed out deterministically.
+            until(scenario, "document.querySelector('main h1')?.textContent.includes('Descubra pelo') === true && document.querySelector('main h1')?.textContent.includes('olhar.') === true")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             until(scenario, "document.querySelector('#update-panel') !== null")
         }

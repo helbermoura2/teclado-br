@@ -153,6 +153,30 @@ test('Upgrade Android deriva a versão de version.json, sem literal velho', asyn
   assert.match(upgrade, /location\.pathname\.includes\('\/cena-\$version\/'\)/);
 });
 
+test('Testes Android: título da Capturar atual e sessão isolada entre testes', async () => {
+  // 0.28.45 publication (run 50633875639): AssetsUpgradeTest still waited
+  // for the old scan heading 'Capturar' while the shipped studio heading
+  // is 'Descubra pelo olhar.' — a deterministic timeout, not a flake.
+  // The failure also left the saved screen session on the scan tab, and
+  // StoryArtworkTest reloads expecting the home poster card, so it must
+  // isolate itself from the previous test's session instead of inheriting
+  // whatever tab was left behind.
+  const [app, upgrade, story] = await Promise.all([
+    web('app.js'),
+    readFile(new URL('../android/app/src/androidTest/java/app/cena/AssetsUpgradeTest.kt', import.meta.url), 'utf8'),
+    readFile(new URL('../android/app/src/androidTest/java/app/cena/StoryArtworkTest.kt', import.meta.url), 'utf8'),
+  ]);
+  assert.match(app, /<h1>Descubra pelo <span>olhar\.<\/span><\/h1>/);
+  assert.match(upgrade, /includes\('Descubra pelo'\)/);
+  assert.match(upgrade, /includes\('olhar\.'\)/);
+  assert.ok(!upgrade.includes("includes('Capturar')"), 'título velho da Capturar no teste de upgrade');
+  const seed = story.indexOf("localStorage.setItem('cena.local.items.v1'");
+  assert.ok(seed > 0);
+  const beforeSeed = story.slice(0, seed);
+  assert.match(beforeSeed, /nav \[data-tab=home\]/);
+  assert.match(beforeSeed, /localStorage\.removeItem\('cena\.screen-session\.v1'\)/);
+});
+
 test('Script do emulador: nenhum adb sem timeout, diagnóstico nunca congela o job', async () => {
   // The 0.28.37 publication froze three times at the same point: a test
   // failed (or the emulator dropped offline), the diagnostics branch ran
