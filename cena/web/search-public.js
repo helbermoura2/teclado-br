@@ -123,7 +123,9 @@ export async function searchPublicTitles(query, fetcher = fetch, {signal} = {}) 
   } catch { /* A missing poster never hides a title. */ }
   signal?.throwIfAborted();
   if(!cache.has(key)&&cache.size>=100)cache.delete(cache.keys().next().value);
-  if (cacheable) cache.set(key, {items:structuredClone(items), until:Date.now()+300000});
+  // Never cache an empty result: a transient catalog failure would otherwise
+  // poison retries for five minutes.
+  if (cacheable && items.length) cache.set(key, {items:structuredClone(items), until:Date.now()+300000});
   return items;
 }
 

@@ -200,11 +200,12 @@ export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment}
   const constraint=coverTitlePhrase(lines);
   if(constraint&&!exact.some(item=>phraseAgreement(item,constraint)>=.72))exact.push(...await localizedCoverEvidence(constraint,fetcher));
   const queries = coverQueries(lines);
-  const replies = await Promise.allSettled(queries.map(query => json(fetcher, 'https://en.wikipedia.org/w/api.php', {
+  const wikiSearch = () => Promise.allSettled(queries.map(query => json(fetcher, 'https://en.wikipedia.org/w/api.php', {
     action: 'query', generator: 'search', gsrsearch: query, gsrnamespace: '0', gsrlimit: '50',
     prop: 'pageprops|pageimages|extracts', exlimit: 'max', pilimit: '50', piprop: 'thumbnail', pithumbsize: '500', pilicense: 'any',
     exintro: '1', explaintext: '1', exchars: '1800'
   })));
+  const suggestionsFrom = async replies => {
   const successful = replies.filter(reply => reply.status === 'fulfilled');
   if (!successful.length && !exact.length) throw Error('Não consegui identificar o título online. Confira a internet e tente novamente.');
   const pages = new Map();
@@ -212,7 +213,7 @@ export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment}
     const id = page.pageprops?.wikibase_item;
     if (/^Q\d+$/.test(id || '') && !pages.has(id)) pages.set(id, page);
   }
-  let suggestions = [];
+  const suggestions = [];
   if (pages.size) {
     const relevant = [...pages.entries()].map(([id, page]) => ({ id, page,
       score: scoreCover({ name: page.title.replace(/\([^)]*\)/g, '') }, lines, page.extract || '')
@@ -230,15 +231,32 @@ export async function identifyCover(lines, fetcher = fetch,{enrich=noEnrichment}
       suggestions.push({ ...item, matchScore: score, suggested: true, partialTitle });
     }
   }
-  const merged = new Map();
-  const enriched=await enrichCoverPool([...exact,...suggestions],coverTitlePhrase(lines),enrich,item=>scoreCover(item,lines));
-  for (const item of enriched.map(item=>({...item,matchScore:scoreCover(item,lines)}))) {
-    if (!merged.has(item.id) || merged.get(item.id).matchScore < item.matchScore) merged.set(item.id, item);
+  return suggestions;
+  };
+  const rankItems = async suggestions => {
+    const merged = new Map();
+    const enriched=await enrichCoverPool([...exact,...suggestions],coverTitlePhrase(lines),enrich,item=>scoreCover(item,lines));
+    for (const item of enriched.map(item=>({...item,matchScore:scoreCover(item,lines)}))) {
+      if (!merged.has(item.id) || merged.get(item.id).matchScore < item.matchScore) merged.set(item.id, item);
+    }
+    return [...merged.values()].filter(item=>item.matchScore>=.4&&!contradictsCover(item,lines)).sort((a, b) => b.matchScore - a.matchScore).slice(0, 8);
+  };
+  let items = await rankItems(await suggestionsFrom(await wikiSearch()));
+  if (!items.length) {
+    // Often only one catalog query can find the film (the others legitimately
+    // answer empty); if that one fails or answers empty transiently, the
+    // result is incomplete evidence, not proof of no match. One fresh pass
+    // before giving up — a wrong ranking never reaches this branch.
+    await new Promise(resolve => setTimeout(resolve, 600));
+    try { const retryExact = await searchPublicTitles(primary, fetcher); if (retryExact.length) exact = retryExact; } catch { /* The wiki pass below can still succeed. */ }
+    const replies = await wikiSearch();
+    if (replies.some(reply => reply.status === 'fulfilled') || exact.length) items = await rankItems(await suggestionsFrom(replies));
   }
-  const items = [...merged.values()].filter(item=>item.matchScore>=.4&&!contradictsCover(item,lines)).sort((a, b) => b.matchScore - a.matchScore).slice(0, 8);
   if (items.some(item => item.partialTitle)) for (const item of items) item.ambiguousTitle = true;
   if (cache.size > 80) cache.clear();
-  if (fetcher === fetch && enrich===noEnrichment) cache.set(key, { items: structuredClone(items), until: Date.now() + 300000 });
+  // Never cache an empty result: a transient catalog failure would otherwise
+  // poison retries for five minutes.
+  if (items.length && fetcher === fetch && enrich===noEnrichment) cache.set(key, { items: structuredClone(items), until: Date.now() + 300000 });
   return items;
 }
 

@@ -160,3 +160,51 @@ test('regional recognition can retrieve an IMDb candidate from the main title wh
  const rows=await verifyCameraTitles({titles:[{title:'Hiroshima - A Guerra da Sobrevivência',type:'movie'}],visibleText:['HIROSHIMA A GUERRA DA SOBREVIVENCIA'],uncertain:false},[],{search:async query=>{queries.push(query);return query.toLowerCase()==='hiroshima'?[movie]:[];},enrich:async item=>({...item,aliases:['Hiroshima - A Guerra da Sobrevivência']})});
  assert.equal(rows[0]?.id,movie.id);assert.ok(queries.some(query=>query.toLowerCase()==='hiroshima'));
 });
+
+test('a transient empty answer from the only productive catalog query is retried, not reported as no match', async () => {
+  // Only intitle:marsh* can find U.S. Marshals from LSMARSHAIG; the other
+  // queries legitimately answer empty. If that one answers empty or fails
+  // transiently, identifyCover must take a fresh pass instead of returning [].
+  for (const mode of ['empty', 'failure']) {
+    let marshAttempts = 0;
+    const fetcher = async raw => {
+      const url = new URL(raw);
+      let result;
+      if (url.searchParams.get('action') === 'wbsearchentities') result = { search: [] };
+      else if (url.searchParams.get('action') === 'wbgetentities') result = { entities: { Q123: film } };
+      else if (url.searchParams.get('gsrsearch')?.includes('marsh*')) {
+        marshAttempts++;
+        if (marshAttempts === 1) {
+          if (mode === 'failure') throw Error('transient catalog failure');
+          result = { query: { pages: {} } };
+        } else {
+          result = { query: { pages: { 1: { title: 'U.S. Marshals (film)', pageprops: { wikibase_item: 'Q123' }, extract: 'Starring Tommy Lee Jones and Wesley Snipes.' } } } };
+        }
+      } else result = { query: { pages: {} } };
+      return { ok: true, json: async () => result };
+    };
+    const result = await identifyCover(['LSMARSHAIG'], fetcher);
+    assert.equal(result[0]?.id, 'tt0120873', mode);
+    assert.equal(marshAttempts, 2, mode);
+  }
+});
+
+test('an empty identification is never cached against the next retry', async () => {
+  const originalFetch = globalThis.fetch;
+  let catalogUp = false;
+  globalThis.fetch = async raw => {
+    const url = new URL(raw);
+    let result = { search: [], query: { pages: {} }, metas: [] };
+    if (catalogUp && url.searchParams.get('action') === 'wbgetentities') result = { entities: { Q123: film } };
+    else if (catalogUp && url.searchParams.get('gsrsearch')?.includes('marsh*')) result = { query: { pages: { 1: { title: 'U.S. Marshals (film)', pageprops: { wikibase_item: 'Q123' }, extract: 'Starring Tommy Lee Jones and Wesley Snipes.' } } } };
+    return { ok: true, json: async () => result };
+  };
+  try {
+    assert.deepEqual(await identifyCover(['LSMARSHAIG']), []);
+    catalogUp = true;
+    const result = await identifyCover(['LSMARSHAIG']);
+    assert.equal(result[0]?.id, 'tt0120873');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
