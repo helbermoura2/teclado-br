@@ -43,7 +43,11 @@ class StoryArtworkTest {
             // cena.local.items.v1 is a managed key: the native SQLite
             // store wins over localStorage, so seed through the bridge
             // too or a previous test's items silently replace the seed.
-            evaluate(scenario,"document.querySelector('nav [data-tab=home]')?.click();localStorage.removeItem('cena.screen-session.v1');localStorage.setItem('cena.connection.v1',JSON.stringify({apiBase:'local'}));const seed=JSON.stringify([{id:'tt0253474',type:'movie',name:'The Pianist',year:'2002',status:'watchlist',poster:'https://images.metahub.space/poster/medium/tt0253474/img'}]);localStorage.setItem('cena.local.items.v1',seed);window.CenaAndroid?.dataPut?.('cena.local.items.v1',seed);location.reload();true")
+            // cena.story.notes.v1 is also a managed key: a note saved by
+            // an earlier test in the same session (e.g. an invalid
+            // rating) would keep #share-story disabled after the poster
+            // loads, failing the posterLoaded/share assert below.
+            evaluate(scenario,"document.querySelector('nav [data-tab=home]')?.click();localStorage.removeItem('cena.screen-session.v1');localStorage.removeItem('cena.story.notes.v1');window.CenaAndroid?.dataPut?.('cena.story.notes.v1','{}');localStorage.setItem('cena.connection.v1',JSON.stringify({apiBase:'local'}));const seed=JSON.stringify([{id:'tt0253474',type:'movie',name:'The Pianist',year:'2002',status:'watchlist',poster:'https://images.metahub.space/poster/medium/tt0253474/img'}]);localStorage.setItem('cena.local.items.v1',seed);window.CenaAndroid?.dataPut?.('cena.local.items.v1',seed);location.reload();true")
             until(scenario,"typeof window.CenaStoryArtworkResult==='function' && document.querySelector('.poster-card[data-id=tt0253474]')!==null")
             evaluate(scenario,"document.querySelector('.poster-card[data-id=tt0253474]').click();true")
             until(scenario,"document.querySelector('#share-title')!==null")
@@ -59,7 +63,7 @@ class StoryArtworkTest {
                 if(!retried&&evaluate(scenario,"document.querySelector('#story-status')?.dataset.state==='error' && !document.querySelector('#retry-story')?.hidden")=="true"){retried=true;evaluate(scenario,"document.querySelector('#retry-story').click();true")}
                 Thread.sleep(300)
             }
-            assertEquals("true",evaluate(scenario,"document.querySelector('#story-canvas').dataset.posterLoaded==='true' && !document.querySelector('#share-story').disabled"))
+            until(scenario,"document.querySelector('#story-canvas')?.dataset.posterLoaded==='true' && !document.querySelector('#share-story')?.disabled",30)
             evaluate(scenario,"document.querySelector('#story-rating').value='8,53';document.querySelector('#story-rating').dispatchEvent(new Event('input'));document.querySelector('#story-caption').value='Um filme inesquecível.';document.querySelector('#story-caption').dispatchEvent(new Event('input'));document.querySelector('#story-title').value='O Pianista';document.querySelector('#story-title').dispatchEvent(new Event('input'));true")
             assertEquals("true",evaluate(scenario,"document.querySelector('#story-canvas').dataset.storyRating==='8.53' && document.querySelector('#story-canvas').dataset.storyTitle==='O Pianista' && document.querySelector('#story-canvas').dataset.layoutVersion==='3'"))
             val encoded=JSONArray("["+evaluate(scenario,"document.querySelector('#story-canvas').toDataURL('image/png')")+"]").getString(0).substringAfter(',')

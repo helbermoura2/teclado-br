@@ -178,6 +178,13 @@ test('Testes Android: título da Capturar atual e sessão isolada entre testes',
   // Items are a managed key (native SQLite wins over localStorage), so
   // the seed must also go through the bridge.
   assert.match(story, /dataPut\?\.\('cena\.local\.items\.v1',seed\)/);
+  // 0.28.45 publication (run 50637065441): story notes are a managed key
+  // too — a note left by an earlier test in the same session (invalid
+  // rating) keeps #share-story disabled after the poster loads. The
+  // isolation must clear notes through the bridge before seeding, and
+  // the poster/share check must poll instead of asserting instantly.
+  assert.match(beforeSeed, /dataPut\?\.\('cena\.story\.notes\.v1','\{\}'\)/);
+  assert.match(story, /until\(scenario,"document\.querySelector\('#story-canvas'\)\?\.dataset\.posterLoaded==='true' && !document\.querySelector\('#share-story'\)\?\.disabled",30\)/);
 });
 
 test('Script do emulador: nenhum adb sem timeout, diagnóstico nunca congela o job', async () => {
