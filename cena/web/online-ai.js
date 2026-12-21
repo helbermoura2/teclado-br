@@ -43,14 +43,41 @@ export function createOnlineAI(storage,{fetcher=fetch,bridge}={}){
  checkRate();
  const config=read();if(!config?.url||!config.token)throw Error('Configure o Gemini em Perfil → IA online · Gemini.');
  if(!Array.isArray(result.candidates)||!result.candidates.length)throw Error('Não há candidatos verificados para enviar ao Gemini.');
- const candidates=result.candidates.slice(0,24);let response;
- try{response=await fetcher(origin(config.url)+'/api/ai/similar',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.token},signal:AbortSignal.timeout(35000),body:JSON.stringify({seed:compact(result.seed),candidates:candidates.map(x=>({...compact(x),description:[x.recommendationReason||'',(x.similarEvidence||[]).map(proof=>proof.quote).join(' '),String(x.plot||x.description||'')].join(' ').slice(0,900)})),query:(String(query).slice(0,120)+' Retorne de 6 a 10 opções ranqueadas, cada uma com motivo curto; só retorne menos se as demais forem claramente irrelevantes.').slice(0,200)})});}catch{throw Error('Não consegui alcançar o Worker. Confira a internet e o endereço.');}
- checkResponse(response);
- let data;try{data=await response.json();}catch{throw Error('O servidor não retornou uma resposta compatível com o CENA.');}
- if(!response.ok)throw Error(response.status===401?'Token recusado pelo Worker. Confira CENA_AI_ACCESS_TOKEN.':String(data.error||'Não consegui consultar o Gemini.').slice(0,500));
- const allowed=new Map(candidates.map(x=>[x.id,x])),seen=new Set();
- if(!Array.isArray(data.items)||data.items.length>10||data.items.some(x=>!x||!allowed.has(x.id)||seen.has(x.id)||!seen.add(x.id)||typeof x.reason!=='string'||!x.reason.trim()||x.reason.length>500))throw Error('Resposta incompatível com os candidatos do catálogo.');
- return data.items.map(x=>({...allowed.get(x.id),recommendationReason:x.reason,similarEvidence:[]}));
+ // The Worker already deployed in Cloudflare can be older than this app:
+ // version 3 asks Gemini for "up to five" and allows returning fewer, and it
+ // accepts at most 20 candidates per request. Sending 24 or trusting one
+ // reply therefore produced only two Gemini picks in production. Keep each
+ // request inside the deployed contract and, when the first reply is below
+ // the six-pick floor, ask again only among the remaining candidates.
+ const pool=result.candidates.slice(0,24),target=Math.min(6,pool.length),selected=[],chosen=new Set();
+ const ask=async(batch,instruction)=>{
+  const request=instruction+(query?` Pedido: ${String(query).slice(0,Math.max(0,200-instruction.length-9))}`:'');
+  let response;
+  try{response=await fetcher(origin(config.url)+'/api/ai/similar',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.token},signal:AbortSignal.timeout(35000),body:JSON.stringify({seed:compact(result.seed),candidates:batch.map(x=>({...compact(x),description:[x.recommendationReason||'',(x.similarEvidence||[]).map(proof=>proof.quote).join(' '),String(x.plot||x.description||'')].join(' ').slice(0,900)})),query:request.slice(0,200)})});}catch{throw Error('Não consegui alcançar o Worker. Confira a internet e o endereço.');}
+  checkResponse(response);
+  let data;try{data=await response.json();}catch{throw Error('O servidor não retornou uma resposta compatível com o CENA.');}
+  if(!response.ok)throw Error(response.status===401?'Token recusado pelo Worker. Confira CENA_AI_ACCESS_TOKEN.':String(data.error||'Não consegui consultar o Gemini.').slice(0,500));
+  const allowed=new Map(batch.map(x=>[x.id,x])),seen=new Set();
+  if(!Array.isArray(data.items)||data.items.length>10||data.items.some(x=>!x||!allowed.has(x.id)||seen.has(x.id)||!seen.add(x.id)||typeof x.reason!=='string'||!x.reason.trim()||x.reason.length>500))throw Error('Resposta incompatível com os candidatos do catálogo.');
+  return data.items.map(x=>({...allowed.get(x.id),recommendationReason:x.reason,similarEvidence:[]}));
+ };
+ let batch=pool.slice(0,20),emptyReplies=0;
+ for(let attempt=0;attempt<4&&selected.length<target&&batch.length;attempt++){
+  const needed=target-selected.length;
+  const instruction=attempt===0
+   ?`Retorne de ${target} a ${Math.min(10,pool.length)} opções ranqueadas, cada uma com motivo curto; só retorne menos se as demais forem claramente irrelevantes.`
+   :`Complete a seleção anterior: escolha exatamente ${needed} ${needed===1?'opção':'opções'} destes candidatos restantes, ranqueadas e com motivo curto. Todos já passaram no filtro de enredo; não devolva menos.`;
+  let rows;
+  try{rows=await ask(batch,instruction);}
+  catch(error){if(!selected.length)throw error;break;}
+  if(!rows.length){
+   emptyReplies++;
+   if(selected.length||pool.length<=target||emptyReplies>1)break;
+  }
+  for(const row of rows)if(!chosen.has(row.id)&&selected.length<10){chosen.add(row.id);selected.push(row);}
+  batch=pool.filter(x=>!chosen.has(x.id)).slice(0,20);
+ }
+ return selected;
  },
  async identifyCover(image,lines=[],regions=[]){
   checkRate();
@@ -67,7 +94,7 @@ export function createOnlineAI(storage,{fetcher=fetch,bridge}={}){
  },
  mount(target){
   const config=read();
-  target.innerHTML='<h2>IA online · Gemini</h2><p>Funciona no CENA para Android com internet, sem instalar uma IA local.</p><p class="online-ai-status muted" role="status" aria-live="polite" tabindex="-1"></p><form><label>Endereço do Worker<input name="url" type="url" required></label><label>Token do CENA<input name="token" type="password" autocomplete="off" maxlength="512" placeholder="Cole o valor de CENA_AI_ACCESS_TOKEN"></label><p class="muted">Na Cloudflare, use o valor que você criou no secret CENA_AI_ACCESS_TOKEN. Não é sua senha nem a chave Gemini. Deixe vazio para manter um token já salvo.</p><button class="primary" type="submit">Salvar e testar Gemini</button></form><div class="actions"><button class="secondary" data-test>Testar Gemini</button><button class="secondary" data-remove>Remover conexão</button></div><p class="muted">O título, o pedido e até vinte e quatro candidatos do catálogo são enviados ao Worker e ao Gemini. A API possui limites próprios.</p>';
+  target.innerHTML='<h2>IA online · Gemini</h2><p>Funciona no CENA para Android com internet, sem instalar uma IA local.</p><p class="online-ai-status muted" role="status" aria-live="polite" tabindex="-1"></p><form><label>Endereço do Worker<input name="url" type="url" required></label><label>Token do CENA<input name="token" type="password" autocomplete="off" maxlength="512" placeholder="Cole o valor de CENA_AI_ACCESS_TOKEN"></label><p class="muted">Na Cloudflare, use o valor que você criou no secret CENA_AI_ACCESS_TOKEN. Não é sua senha nem a chave Gemini. Deixe vazio para manter um token já salvo.</p><button class="primary" type="submit">Salvar e testar Gemini</button></form><div class="actions"><button class="secondary" data-test>Testar Gemini</button><button class="secondary" data-remove>Remover conexão</button></div><p class="muted">O título, o pedido e até vinte candidatos do catálogo por consulta são enviados ao Worker e ao Gemini. Se vierem poucas escolhas, o CENA pede a complementação entre os candidatos restantes. A API possui limites próprios.</p>';
   const status=target.querySelector('[role=status]'),url=target.querySelector('[name=url]'),token=target.querySelector('[name=token]');
   url.value=config?.url||DEFAULT_URL;
   const report=(message,state='idle')=>{status.textContent=message;status.dataset.state=state;};

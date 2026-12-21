@@ -4,7 +4,7 @@ Protótipo Android para fotografar capas ou importar prints, identificar filmes 
 
 ## Instalar pelo celular
 
-O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.49 requer Android 8 ou superior.
+O CENA IA oficial para Android usa o pacote `app.cena.mobile.next`, da edição anteriormente chamada **CENA IA Novo**. Baixe o APK pelo [canal de downloads do CENA](https://github.com/helbermoura2/cena-downloads/releases/latest) ou abra **Conexões → Atualizações do CENA**. O Android pede confirmação antes de instalar. A versão 0.28.50 requer Android 8 ou superior.
 
 Instale sobre a edição oficial para manter os dados. Se usa uma edição antiga instalada em paralelo, exporte um backup, restaure-o na edição oficial e confira seus dados antes de desinstalar a antiga. Cada edição tem seus próprios dados.
 
@@ -16,6 +16,7 @@ Instale sobre a edição oficial para manter os dados. Se usa uma edição antig
 - **Estatísticas** usa os dados disponíveis da fonte selecionada. A cobertura pode variar conforme o histórico importado.
 - **Stories** gera cards em PNG para compartilhar.
 - **Rodada 1 (0.28.36):** primário lavanda único, alvos de toque de 44px, piso tipográfico de 11px, processando dentro do botão, skeleton de grade com shimmer e indicador deslizante da navegação inferior.
+- **Gemini com piso de seis e lista separada (0.28.50):** o Worker no ar ainda pedia "até cinco" e devolveu só duas escolhas; o app agora completa a seleção entre os candidatos restantes até seis, respeitando o teto de 20 por consulta, e mostra "Escolhas do Gemini" em lista separada das "Sugestões do CENA", sem mistura. Detalhes em [docs/CENA-0.28.50.md](docs/CENA-0.28.50.md).
 - **Republicação dos cartões inteiros (0.28.49):** a release 0.28.48 saiu com o APK da 0.28.47 renomeado (o workflow de distribuição ainda pinava a fonte antiga), e o atualizador recusou corretamente por versionCode igual. A 0.28.49 entrega os cartões de sugestão inteiros de verdade e separa os motivos de recusa do atualizador (pacote, versão e assinatura). Detalhes em [docs/CENA-0.28.49.md](docs/CENA-0.28.49.md).
 - **Cartões de sugestão inteiros (0.28.48):** Semelhantes, Descobrir e Para você com capa, título, selo de estado e motivo na largura real do cartão do trilho; feedback Não combina/Já assisti empilhado e legível; motivo igual ao título da prateleira sem repetir em cada cartão. Detalhes em [docs/CENA-0.28.48.md](docs/CENA-0.28.48.md).
 - **Retrospectiva + Stories + movimento fino (0.28.47):** "Seu ano em cena" protagonista nas Estatísticas (número-herói com sliding number real, KPIs 2×2, filtros depois do número, compartilhar como Story 9:16), Conexões em linhas de 56px com estado real e chevron e erro inline no TMDB, editor de Stories com nota tocável de duas casas (tipo 8,48), toggles desenhados, molduras em miniaturas e Compartilhar/Baixar com ícone e processando, movimento fino com stagger teto 8, chips deslizantes e crossfade de prateleira. Detalhes em [docs/CENA-0.28.47.md](docs/CENA-0.28.47.md).

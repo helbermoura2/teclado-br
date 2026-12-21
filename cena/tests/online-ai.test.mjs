@@ -27,3 +27,42 @@ test('native Gemini settings migrate into the vault and observe Retry-After with
  api.remove();
  assert.equal(api.configured(),false);
 });
+
+test('a short Gemini reply is completed among the remaining candidates without exceeding the deployed Worker contract',async()=>{
+ const candidates=Array.from({length:24},(_,i)=>({id:`tt${4000000+i}`,type:'movie',name:`Candidate ${i}`,description:'Aventuras espaciais.'}));
+ const requests=[];
+ const api=createOnlineAI(storage(),{fetcher:async(url,options)=>{
+  const body=JSON.parse(options.body);requests.push(body);
+  const count=requests.length===1?2:4;
+  return {ok:true,json:async()=>({items:body.candidates.slice(0,count).map(x=>({id:x.id,reason:'Escolha do Gemini.'}))})};
+ }});
+ api.save('https://cena-ia.terrestre.workers.dev','fixture-token');
+ const rows=await api.select({seed:{id:'tt0118571',type:'movie',name:'Seed'},candidates},'aventuras espaciais');
+ assert.equal(rows.length,6);
+ assert.equal(new Set(rows.map(x=>x.id)).size,6);
+ assert.equal(requests.length,2);
+ assert.equal(requests[0].candidates.length,20);
+ assert.ok(requests[1].candidates.length<=20);
+ assert.ok(!requests[1].candidates.some(x=>rows.slice(0,2).some(row=>row.id===x.id)));
+ assert.match(requests[1].query,/exatamente 4 opções/);
+ assert.match(requests[0].query,/^Retorne de 6 a 10/);
+});
+
+test('six Gemini picks need no completion request and a failed completion keeps the honest partial selection',async()=>{
+ const candidates=Array.from({length:12},(_,i)=>({id:`tt${4100000+i}`,type:'movie',name:`Candidate ${i}`,description:'Tema.'}));
+ let calls=0;
+ const complete=createOnlineAI(storage(),{fetcher:async(url,options)=>{calls++;const body=JSON.parse(options.body);return {ok:true,json:async()=>({items:body.candidates.slice(0,6).map(x=>({id:x.id,reason:'Motivo.'}))})};}});
+ complete.save('https://cena-ia.terrestre.workers.dev','fixture-token');
+ assert.equal((await complete.select({seed:{id:'tt0118571',type:'movie',name:'Seed'},candidates})).length,6);
+ assert.equal(calls,1);
+
+ calls=0;
+ const partial=createOnlineAI(storage(),{fetcher:async(url,options)=>{
+  calls++;const body=JSON.parse(options.body);
+  if(calls>1)throw Error('offline');
+  return {ok:true,json:async()=>({items:body.candidates.slice(0,2).map(x=>({id:x.id,reason:'Motivo.'}))})};
+ }});
+ partial.save('https://cena-ia.terrestre.workers.dev','fixture-token');
+ assert.equal((await partial.select({seed:{id:'tt0118571',type:'movie',name:'Seed'},candidates})).length,2);
+ assert.equal(calls,2);
+});

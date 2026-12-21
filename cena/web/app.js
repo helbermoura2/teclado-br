@@ -603,17 +603,35 @@ function similaritySummary(result,local=false){
  const count=result.items.length,labels=result.criteriaLabels.length?` Critérios: ${result.criteriaLabels.join(', ')}.`:'';
  return `${count} ${count===1?'opção':'opções'} ${local?'selecionadas com IA local entre enredos verificados':'por proximidade do enredo'}.${count<10?' Não completei a lista com títulos pouco relacionados.':''}${labels}${result.omitted.length?` ${result.omitted.length} ${result.omitted.length===1?'opção encontrada foi omitida':'opções encontradas foram omitidas'} porque já estão no seu catálogo.`:''}${result.partial?' Algumas fontes não responderam; a busca pode estar incompleta.':''}`;
 }
-function paintSimilar(panel,result,local=false){
- similarResults=result.items;patchRecommendationCards(panel.querySelector('#similar-grid'),similarResults);
- panel.querySelector('#similar-status').textContent=similaritySummary(result,local);
- panel.querySelector('#similar-reasons').innerHTML=similarResults.map(item=>`<details class="similar-evidence"><summary>${escape(item.name)}${item.refinementSource==='gemini'?' · Gemini':item.refinementSource==='local'?' · IA local':item.refinementSource==='catalog'?' · catálogo local':''} · ${escape(item.recommendationReason)}</summary>${(item.similarEvidence||[]).map(proof=>`<p class="muted">${escape(proof.quote)}</p>`).join('')}<small class="muted">Evidência na sinopse consultada. Abra o título para conferir a fonte.</small></details>`).join('');
- panel.querySelector('#similar-omitted').replaceChildren();
- if(result.omitted.length){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Quais títulos já estão no meu catálogo?';details.append(summary);for(const item of result.omitted){const line=document.createElement('p');line.className='muted';line.textContent=item.name;details.append(line);}panel.querySelector('#similar-omitted').append(details);}
- wireImages();for(const button of panel.querySelectorAll('button.poster-card[data-id]'))button.onclick=event=>{event.preventDefault();showDetail(similarResults.find(item=>item.id===button.dataset.id&&item.type===button.dataset.type));};
+function paintSimilar(panel,result,local=false,section='cena'){
+ const gemini=section==='gemini';
+ const gridEl=panel.querySelector(gemini?'#gemini-grid':'#similar-grid');
+ const reasonsEl=panel.querySelector(gemini?'#gemini-reasons':'#similar-reasons');
+ if(gemini){
+  panel.querySelector('#gemini-similar').hidden=false;
+  similarResults=[...new Map([...similarResults,...result.items].map(item=>[`${item.type}:${item.id}`,item])).values()];
+ }else{
+  similarResults=result.items;
+  const geminiSection=panel.querySelector('#gemini-similar');
+  if(geminiSection){geminiSection.hidden=true;panel.querySelector('#gemini-grid').replaceChildren();panel.querySelector('#gemini-reasons').replaceChildren();}
+ }
+ if(gemini&&!result.items.length){
+  gridEl.innerHTML='<p class="muted">O Gemini não escolheu nenhum título desta vez. As sugestões do CENA continuam acima, sem mistura.</p>';
+  reasonsEl.replaceChildren();
+ }else{
+  patchRecommendationCards(gridEl,result.items);
+  reasonsEl.innerHTML=result.items.map(item=>`<details class="similar-evidence"><summary>${escape(item.name)}${item.refinementSource==='gemini'?' · Gemini':item.refinementSource==='local'?' · IA local':item.refinementSource==='catalog'?' · catálogo local':''} · ${escape(item.recommendationReason)}</summary>${(item.similarEvidence||[]).map(proof=>`<p class="muted">${escape(proof.quote)}</p>`).join('')}<small class="muted">Evidência na sinopse consultada. Abra o título para conferir a fonte.</small></details>`).join('');
+ }
+ if(!gemini){
+  panel.querySelector('#similar-status').textContent=similaritySummary(result,local);
+  panel.querySelector('#similar-omitted').replaceChildren();
+  if(result.omitted.length){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Quais títulos já estão no meu catálogo?';details.append(summary);for(const item of result.omitted){const line=document.createElement('p');line.className='muted';line.textContent=item.name;details.append(line);}panel.querySelector('#similar-omitted').append(details);}
+ }
+ wireImages();for(const button of gridEl.querySelectorAll('button.poster-card[data-id]'))button.onclick=event=>{event.preventDefault();showDetail(similarResults.find(item=>item.id===button.dataset.id&&item.type===button.dataset.type));};
 }
 async function findSimilar(seed,includeSaved=storage.getItem('cena.similar.includeSaved.v1')==='1',query=''){
  localAI.cancel();const ticket=++similarTicket,panel=$('#similar-panel');
- panel.innerHTML=`<h3>Semelhantes a ${escape(seed.name)}</h3><label><input type="checkbox" id="similar-saved" ${includeSaved?'checked':''}> Incluir também títulos do meu catálogo</label><label for="similar-preference">O que você quer encontrar?</label><input id="similar-preference" maxlength="200" placeholder="Ex.: mais ação com o presidente dos EUA" value="${escape(query)}"><button class="secondary wide" id="search-similar">Buscar pelo enredo</button><button class="secondary wide" id="online-similar">${onlineAI.configured()?icon('sparkling-line')+' Refinar com Gemini online':icon('sparkling-line')+' Conectar Gemini online'}</button><p id="similar-status" class="muted" role="status">Consultando sinopses e temas…</p><div id="similar-grid"></div><div id="similar-reasons"></div><div id="similar-omitted"></div>${localAI.state.configured&&localAI.state.supported?'<button class="secondary wide" id="refine-similar">'+icon('sparkling-line')+' Refinar com IA local</button><button class="secondary wide" id="cancel-similar" hidden>Cancelar IA</button>':''}`;
+ panel.innerHTML=`<h3>Semelhantes a ${escape(seed.name)}</h3><label><input type="checkbox" id="similar-saved" ${includeSaved?'checked':''}> Incluir também títulos do meu catálogo</label><label for="similar-preference">O que você quer encontrar?</label><input id="similar-preference" maxlength="200" placeholder="Ex.: mais ação com o presidente dos EUA" value="${escape(query)}"><button class="secondary wide" id="search-similar">Buscar pelo enredo</button><button class="secondary wide" id="online-similar">${onlineAI.configured()?icon('sparkling-line')+' Refinar com Gemini online':icon('sparkling-line')+' Conectar Gemini online'}</button><p id="similar-status" class="muted" role="status">Consultando sinopses e temas…</p><section id="cena-similar" class="similar-list" aria-labelledby="cena-similar-title"><h4 id="cena-similar-title">Sugestões do CENA</h4><div id="similar-grid"></div><div id="similar-reasons"></div></section><section id="gemini-similar" class="similar-list gemini-similar" aria-labelledby="gemini-similar-title" hidden><h4 id="gemini-similar-title">Escolhas do Gemini</h4><p class="muted">Lista separada: só os títulos e motivos escolhidos pelo Gemini, sem completar com sugestões do CENA.</p><div id="gemini-grid"></div><div id="gemini-reasons"></div></section><div id="similar-omitted"></div>${localAI.state.configured&&localAI.state.supported?'<button class="secondary wide" id="refine-similar">'+icon('sparkling-line')+' Refinar com IA local</button><button class="secondary wide" id="cancel-similar" hidden>Cancelar IA</button>':''}`;
  const search=panel.querySelector('#search-similar'),ai=panel.querySelector('#refine-similar'),online=panel.querySelector('#online-similar'),status=panel.querySelector('#similar-status');
  search.disabled=true;online.disabled=true;panel.querySelector('#similar-saved').disabled=true;if(ai)ai.disabled=true;
  const run=async useLocal=>{
@@ -625,7 +643,7 @@ async function findSimilar(seed,includeSaved=storage.getItem('cena.similar.inclu
    const result=await similarEngine.find(seed,{existing:items,includeSaved:include,query:preference});
    if(ticket!==similarTicket||!panel.isConnected||cancelled)return;
    paintSimilar(panel,result);
-   if(useLocal==='online'){status.textContent='Consultando Gemini online…';const selected=await onlineAI.select(result,preference);if(ticket!==similarTicket||!panel.isConnected)return;const merged=mergeRefinement(selected,result.candidates,{source:'gemini'});paintSimilar(panel,{...result,items:merged});status.textContent=selected.length+' '+(selected.length===1?'opção escolhida':'opções escolhidas')+' pelo Gemini'+(merged.length>selected.length?` e ${merged.length-selected.length} complementares do catálogo local, cada uma com seu motivo.`:' entre candidatos do catálogo.');}
+   if(useLocal==='online'){status.textContent='Consultando Gemini online…';const selected=await onlineAI.select(result,preference);if(ticket!==similarTicket||!panel.isConnected)return;const geminiItems=selected.map(item=>({...item,refinementSource:'gemini'}));paintSimilar(panel,{...result,items:geminiItems},false,'gemini');status.textContent=selected.length+' '+(selected.length===1?'opção escolhida':'opções escolhidas')+' pelo Gemini, em lista separada abaixo. As sugestões do CENA continuam acima, sem mistura.';panel.querySelector('#gemini-similar')?.scrollIntoView({block:'start',behavior:'smooth'});}
    if(useLocal===true&&result.candidates.length){status.textContent='Executando o GGUF no celular entre candidatos que atendem aos critérios…';const answer=await localAI.generate(buildLocalSelectionPrompt(result.seed,result.candidates,preference));if(ticket!==similarTicket||!panel.isConnected||cancelled)return;const selected=validateLocalSelection(answer,result.candidates,{seed:result.seed,query:preference});if(!selected)throw Error('A IA não retornou uma seleção válida para os critérios. Mantive as opções do catálogo.');paintSimilar(panel,{...result,items:mergeRefinement(selected,result.candidates,{source:'local'})},true);}
   }catch(error){if(ticket===similarTicket&&status.isConnected&&!cancelled)status.textContent=error.message;}
   finally{if(search.isConnected){search.disabled=false;online.disabled=false;panel.querySelector('#similar-saved').disabled=false;}if(ai?.isConnected)ai.disabled=false;if(cancel?.isConnected)cancel.hidden=true;}

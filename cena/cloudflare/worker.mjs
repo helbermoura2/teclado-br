@@ -19,7 +19,7 @@ export function createWorker(fetcher=fetch){
   const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers});
   try{
    const path=new URL(request.url).pathname;
-   if(request.method==='GET'&&path==='/')return reply({service:'CENA IA',configured:Boolean(env.GEMINI_API_KEY&&env.CENA_AI_ACCESS_TOKEN),vision:true,semanticReading:true,version:4});
+   if(request.method==='GET'&&path==='/')return reply({service:'CENA IA',configured:Boolean(env.GEMINI_API_KEY&&env.CENA_AI_ACCESS_TOKEN),vision:true,semanticReading:true,version:5});
    if(origin&&origin!==ORIGIN)return reply({error:'Origem não autorizada.'},403);
    if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
    if(request.method!=='POST')return reply({error:'Método não permitido.'},405);
@@ -27,7 +27,7 @@ export function createWorker(fetcher=fetch){
    if(!env.GEMINI_API_KEY||!env.CENA_AI_ACCESS_TOKEN)throw error('Configure os secrets do CENA no Worker.',503);
    if(request.headers.get('Authorization')!=='Bearer '+env.CENA_AI_ACCESS_TOKEN)return reply({error:'Token do CENA recusado.'},401);
    if(!(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/json'))throw error('Envie JSON.',415);
-   const vision=path.endsWith('/identify-cover'),input=await jsonBody(request,vision?1500000:32768);
+   const vision=path.endsWith('/identify-cover'),input=await jsonBody(request,vision?1500000:49152);
    let prompt,parts,allowed;
    if(vision){
     const image=input.image;
@@ -37,7 +37,7 @@ export function createWorker(fetcher=fetch){
     const regions=Array.isArray(input.regions)?input.regions.slice(0,64).filter(x=>x&&typeof x.text==='string'&&[x.x,x.y,x.width,x.height].every(v=>Number.isFinite(v)&&v>=0&&v<=20000)).map(x=>({text:x.text.slice(0,160),x:x.x,y:x.y,width:x.width,height:x.height})):[];
     parts=[{text:'OCR não classificado (pode conter erros): '+JSON.stringify({lines,regions})},{inlineData:{mimeType:'image/jpeg',data:image.data}}];
    }else{
-    if(!validId(input.seed)||!Array.isArray(input.candidates)||!input.candidates.length||input.candidates.length>20||String(input.query||'').length>200)throw error('Pedido de recomendação inválido.');
+    if(!validId(input.seed)||!Array.isArray(input.candidates)||!input.candidates.length||input.candidates.length>24||String(input.query||'').length>200)throw error('Pedido de recomendação inválido.');
     const candidates=input.candidates.filter(x=>validId(x)&&x.type===input.seed.type&&x.id!==input.seed.id).map(compact);
     if(!candidates.length||new Set(candidates.map(x=>x.id)).size!==candidates.length)throw error('Candidatos inválidos.');
     allowed=new Set(candidates.map(x=>x.id));

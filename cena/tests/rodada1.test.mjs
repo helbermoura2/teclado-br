@@ -744,3 +744,18 @@ test('Cartão de sugestão ocupa a coluna inteira do trilho', async () => {
   assert.match(app, /reason\.hidden=shelf\.title===item\.recommendationReason/);
   assert.match(loop, /\.recommendation-reason\[hidden\]\{display:none\}/);
 });
+
+// Pedido do Helber (2026-12-21): refinar com Gemini abre outra lista,
+// separada das sugestões do CENA — nada de completar a prateleira do
+// Gemini com títulos do catálogo local na mesma grade.
+test('Escolhas do Gemini ficam em lista separada das sugestões do CENA', async () => {
+  const [app, editorial] = await Promise.all([web('app.js'), web('editorial.css')]);
+  assert.match(app, /id="cena-similar"[^>]*>.*Sugestões do CENA/s);
+  assert.match(app, /id="gemini-similar"[^>]*hidden>.*Escolhas do Gemini/s);
+  assert.match(app, /id="gemini-grid"/);
+  const online = app.slice(app.indexOf("if(useLocal==='online')"), app.indexOf('if(useLocal===true'));
+  assert.match(online, /paintSimilar\(panel,\{\.\.\.result,items:geminiItems\},false,'gemini'\)/);
+  assert.ok(!online.includes('mergeRefinement'), 'Gemini voltou a misturar complementos do CENA');
+  assert.ok(!online.includes('complementares do catálogo local'));
+  assert.match(editorial, /#similar-panel \.gemini-similar\{/);
+});

@@ -40,3 +40,15 @@ test('Gemini 429 passes Retry-After to the Android WebView without a model retry
  assert.equal(response.headers.get('Access-Control-Expose-Headers'),'Retry-After');
  assert.equal(calls,1);
 });
+
+test('similar Worker accepts the full 24-candidate pool and reports version 5',async()=>{
+ let upstream;
+ const worker=createWorker(async(url,options)=>{upstream=JSON.parse(options.body);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({items:Array.from({length:6},(_,i)=>({id:`tt${4200000+i}`,reason:'Mesmo tema.'}))})}]}}]});});
+ const candidates=Array.from({length:24},(_,i)=>({id:`tt${4200000+i}`,type:'movie',name:`Candidate ${i}`,description:'Aventuras espaciais.'}));
+ const response=await worker.fetch(request('/api/ai/similar',{seed:{id:'tt0118571',type:'movie',name:'Seed'},candidates,query:'aventuras espaciais'}),env);
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).items.length,6);
+ assert.match(upstream.systemInstruction.parts[0].text,/seis a dez/);
+ const health=await worker.fetch(new Request('https://cena.invalid/'),env);
+ assert.equal((await health.json()).version,5);
+});
