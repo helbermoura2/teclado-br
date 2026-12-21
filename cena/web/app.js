@@ -1245,7 +1245,7 @@ function patchRecommendationCards(target,rows){
    const wrap=card.closest('.rec-card-wrap')||card;
    updateViewingRibbon(card,item);
    artworkModels.set(`${item.type}:${item.id}`,item);ratingModels.set(`${item.type}:${item.id}`,item);
-   const reason=card.querySelector('.recommendation-reason');if(reason&&reason.textContent!==item.recommendationReason)reason.textContent=item.recommendationReason;
+   const reason=card.querySelector('.recommendation-reason');if(reason){if(reason.textContent!==item.recommendationReason)reason.textContent=item.recommendationReason;reason.hidden=shelf.title===item.recommendationReason;}
    if(wrap!==next)rail.insertBefore(wrap,next);next=wrap.nextElementSibling;
   }
   while(next){const stale=next;next=next.nextElementSibling;stale.remove();}

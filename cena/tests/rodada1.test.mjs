@@ -722,3 +722,25 @@ test('Retrospectiva protagonista, nota 8,48 e movimento fino', async () => {
   for (const name of ['download-line', 'arrow-right-s-line', 'share-forward-line', 'star-line'])
     assert.ok(icons.includes(`"${name}"`), `ícone ${name} fora do subset vendorizado`);
 });
+
+// Regressão 0.28.48 (foto do Helber): no Semelhantes os cartões saíam
+// com ~34px — capa em pílula, título "Co…", selo transbordando. O wrap
+// tinha width:calc((100% - 24px)/3) dentro de um trilho em grid, e a
+// porcentagem de item de grid resolve contra a área da coluna (que já
+// é a largura do cartão), não contra o trilho. Mesma classe no
+// Descobrir e no Para você da home.
+test('Cartão de sugestão ocupa a coluna inteira do trilho', async () => {
+  const [loop, app] = await Promise.all([web('loop.css'), web('app.js')]);
+  assert.ok(!loop.includes('calc((100% - 24px)/3)'),
+    'largura que dividia a coluna do trilho por 3 voltou');
+  assert.match(loop, /\.poster-rail \.rec-card-wrap\{width:100%;min-width:0\}/);
+  assert.ok(!loop.includes('.poster-rail .rec-card-wrap{width:180px}'),
+    'teto fixo do wrap no trilho voltou');
+  // Feedback empilhado e legível, alinhado embaixo entre os cartões.
+  assert.match(loop, /\.card-feedback\{display:flex;flex-direction:column;gap:6px;margin-top:auto\}/);
+  // Selo de estado numa linha só na largura real do cartão.
+  assert.match(loop, /\.poster-rail \.viewing-ribbon\{[^}]*white-space:nowrap/);
+  // Motivo igual ao título da prateleira não se repete no cartão.
+  assert.match(app, /reason\.hidden=shelf\.title===item\.recommendationReason/);
+  assert.match(loop, /\.recommendation-reason\[hidden\]\{display:none\}/);
+});

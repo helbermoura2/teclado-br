@@ -2,10 +2,19 @@
    perfil de gosto editável, etapas reais, scanline, selo mais provável.
    Só transform/opacity; reduced-motion desliga. */
 .rec-card-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
-.poster-rail .rec-card-wrap{flex:0 0 auto;width:calc((100% - 24px)/3)}
-@media(min-width:700px){.poster-rail .rec-card-wrap{width:180px}}
+/* O trilho é grid e a coluna já nasce com a largura do cartão
+   (clamp em editorial.css): o wrap ocupa a coluna inteira. Largura em %
+   aqui resolve contra a área da coluna, não contra o trilho — dividir
+   por 3 estreitava capa/título a ~34px no Semelhantes e no Descobrir. */
+.poster-rail .rec-card-wrap{width:100%;min-width:0}
 .rec-card-wrap .poster-card{width:100%}
-.card-feedback{display:flex;gap:6px}
+/* Selo de estado cabe numa linha na largura real do cartão do trilho. */
+.poster-rail .viewing-ribbon{max-width:100%;box-sizing:border-box;padding-inline:7px;gap:4px;white-space:nowrap}
+/* Motivo igual ao título da prateleira não se repete em cada cartão. */
+.recommendation-reason[hidden]{display:none}
+/* Feedback empilhado e legível na largura do cartão, alinhado embaixo
+   entre os cartões do trilho; lado a lado espremia os dois rótulos. */
+.card-feedback{display:flex;flex-direction:column;gap:6px;margin-top:auto}
 .card-feedback button{flex:1;min-height:44px;padding:6px 4px;border-radius:999px;border:1px solid var(--border,#3a2b52);background:var(--surface,#17102a);color:var(--text-2,#cbbfe8);font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:transform .15s ease,background .15s ease}
 .card-feedback button:active{transform:scale(.96)}
 .card-feedback button.selected{background:var(--violet-500,#7c4dff);color:#fff;border-color:transparent}
