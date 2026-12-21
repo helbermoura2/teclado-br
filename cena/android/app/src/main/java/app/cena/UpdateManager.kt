@@ -32,6 +32,26 @@ internal object UpdatePolicy {
 
     private fun version(value:String):List<Int>{require(Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}").matches(value));return value.split('.').map{it.toInt()}}
     fun newer(a:String,b:String):Boolean{val first=version(a);val second=version(b);for(i in 0..2)if(first[i]!=second[i])return first[i]>second[i];return false}
+    /**
+     * Candidate gate with one honest reason per refusal. The 0.28.48
+     * release shipped the 0.28.47 APK renamed (same versionCode), and
+     * the old single "signature or edition" message hid that cause.
+     */
+    fun verifyCandidate(
+        archivePackage: String?,
+        installedPackage: String,
+        archiveVersionCode: Long,
+        installedVersionCode: Long,
+        installedSignatures: Set<List<Byte>>,
+        archiveSignatures: Set<List<Byte>>
+    ) {
+        if (archivePackage != installedPackage)
+            throw UpdateFailure("O APK é de outra edição do CENA e não pode atualizar esta instalação.")
+        if (archiveVersionCode <= installedVersionCode)
+            throw UpdateFailure("O APK baixado não é uma versão maior que a instalada. Tente verificar a atualização novamente.")
+        if (installedSignatures.isEmpty() || installedSignatures != archiveSignatures)
+            throw UpdateFailure("A assinatura do APK não corresponde à do CENA instalado.")
+    }
     fun parse(release:JSONObject, parallel:Boolean=false):JSONObject{
         val tag=release.getString("tag_name");require(tag.startsWith("v"));val v=tag.substring(1);version(v)
         val filename=if(parallel) "CENA-$v-novo.apk" else "CENA-$v.apk"
@@ -145,18 +165,39 @@ class UpdateManager(private val activity: Activity, private val notify: (JSONObj
         }
     } }
     @Suppress("DEPRECATION")
+    private fun signaturesOf(info: android.content.pm.PackageInfo): Set<List<Byte>> {
+        // The distributed APK carries only a v2 signature (no v1 JAR
+        // signing), so read the signing certificates the modern way on
+        // Android 9+ and keep GET_SIGNATURES only for Android 8.
+        if (Build.VERSION.SDK_INT >= 28) {
+            val signers = info.signingInfo?.apkContentsSigners
+            if (!signers.isNullOrEmpty()) return signers.map { it.toByteArray().toList() }.toSet()
+        }
+        return info.signatures?.map { it.toByteArray().toList() }?.toSet() ?: emptySet()
+    }
     private fun verify(file: File) {
-        val pm=activity.packageManager;val archive=pm.getPackageArchiveInfo(file.absolutePath,PackageManager.GET_SIGNATURES)?:error("APK inválido")
-        val installed=pm.getPackageInfo(packageName,PackageManager.GET_SIGNATURES)
-        require(archive.packageName==packageName && archive.versionCode>installed.versionCode)
-        val old=installed.signatures?.map{it.toByteArray().toList()}?.toSet()?:emptySet()
-        val fresh=archive.signatures?.map{it.toByteArray().toList()}?.toSet()?:emptySet()
-        require(old.isNotEmpty() && old==fresh)
+        val pm = activity.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= 28)
+            PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val archive = pm.getPackageArchiveInfo(file.absolutePath, flags)
+            ?: throw UpdateFailure("O arquivo baixado está incompleto ou inválido. Baixe novamente.")
+        val installed = pm.getPackageInfo(packageName, flags)
+        @Suppress("DEPRECATION")
+        fun codeOf(info: android.content.pm.PackageInfo): Long =
+            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        UpdatePolicy.verifyCandidate(
+            archive.packageName, packageName,
+            codeOf(archive), codeOf(installed),
+            signaturesOf(installed), signaturesOf(archive)
+        )
     }
     private fun verifyOrThrow(file: File, cleanup: () -> Unit) {
-        try { verify(file) } catch (_: Exception) {
+        try { verify(file) } catch (failure: UpdateFailure) {
             cleanup()
-            throw UpdateFailure("O APK não corresponde à assinatura ou à edição instalada do CENA.")
+            throw failure
+        } catch (_: Exception) {
+            cleanup()
+            throw UpdateFailure("O arquivo baixado está incompleto ou inválido. Baixe novamente.")
         }
     }
     private fun digestFile(file: File, digest: MessageDigest) {

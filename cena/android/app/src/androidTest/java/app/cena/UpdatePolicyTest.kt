@@ -35,5 +35,26 @@ class UpdatePolicyTest {
             assertTrue(failure.message.orEmpty().contains("Espaço insuficiente"))
         }
     }
+    @Test fun candidateRefusalNamesTheRealReason() {
+        val sig = setOf(listOf<Byte>(1, 2, 3))
+        // Same package, newer code, same signature: accepted.
+        UpdatePolicy.verifyCandidate("app.cena.mobile.next", "app.cena.mobile.next", 116, 114, sig, sig)
+        fun refused(block: () -> Unit): String {
+            try { block(); fail("Candidato inválido aceito") } catch (failure: UpdateFailure) {
+                return failure.message.orEmpty()
+            }
+            return ""
+        }
+        // 0.28.48 episode: renamed previous APK, equal versionCode.
+        assertTrue(refused {
+            UpdatePolicy.verifyCandidate("app.cena.mobile.next", "app.cena.mobile.next", 114, 114, sig, sig)
+        }.contains("não é uma versão maior"))
+        assertTrue(refused {
+            UpdatePolicy.verifyCandidate("app.cena.mobile", "app.cena.mobile.next", 116, 114, sig, sig)
+        }.contains("outra edição"))
+        assertTrue(refused {
+            UpdatePolicy.verifyCandidate("app.cena.mobile.next", "app.cena.mobile.next", 116, 114, sig, setOf(listOf<Byte>(9)))
+        }.contains("assinatura"))
+    }
     @Test fun rejectsMalformedTagsAndDifferentApkNames(){val a=release().put("tag_name","v0.17.0-evil");rejected(a);val b=release();b.getJSONArray("assets").getJSONObject(0).put("name","other.apk");rejected(b)}
 }
