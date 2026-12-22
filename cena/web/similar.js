@@ -16,6 +16,25 @@ const politicalSeries=[
  ['tt3501074','Madam Secretary'],['tt1526318','Borgen'],['tt0200276','The West Wing'],
  ['tt7493974','Bodyguard'],['tt13918776','The Night Agent'],
 ];
+
+// Reason must be specific to THIS title: shared theme + its own genres +
+// a real excerpt of its own synopsis. The old reason was only the shared
+// topic label, so every space title read the identical generic sentence
+// ("Enredo: aventuras espaciais.") regardless of its actual plot.
+const genrePt={'sci-fi':'ficção científica','science fiction':'ficção científica',action:'ação',adventure:'aventura',drama:'drama',horror:'terror',thriller:'suspense',comedy:'comédia',romance:'romance',fantasy:'fantasia',animation:'animação',crime:'crime',mystery:'mistério',western:'faroeste',war:'guerra',history:'história',family:'família',biography:'biografia',documentary:'documentário'};
+function synopsisExcerpt(row,proofs){
+ const quote=(proofs[0]?.quote||storyText(row)).replace(/\s+/g,' ').trim();
+ if(!quote)return '';
+ const sentence=quote.split(/(?<=[.!?])\s+/).find(part=>part.length>=40)||quote;
+ return sentence.length>130?sentence.slice(0,127).replace(/\s+\S*$/,'')+'…':sentence;
+}
+function specificReason(row,proofs,overlap){
+ const themes=proofs.slice(0,3).map(proof=>proof.label).join(', ');
+ const genres=[...new Set((row.genres||[]).map(genre=>genrePt[norm(genre)]||String(genre).toLowerCase()))].slice(0,2).join(' e ');
+ const excerpt=synopsisExcerpt(row,proofs);
+ const head=themes?`Enredo: ${themes}`:'Elementos da sinopse em comum: '+overlap.slice(0,3).join(', ');
+ return [head,genres,excerpt?`“${excerpt}”`:''].filter(Boolean).join(' · ')+'.';
+}
 export function rankSimilar(seed,candidates,{existing=[],includeSaved=true,limit=10,now=Date.now(),query=''}={}){
  if(!valid(seed))return [];
  const criteria=parseSimilarityRequest(query),seedThemes=narrativeTopics(seed),primary=core.find(topic=>seedThemes.includes(topic)&&!criteria.excluded.includes(topic));
@@ -34,12 +53,18 @@ export function rankSimilar(seed,candidates,{existing=[],includeSaved=true,limit
   if(!explicit.length&&!shared.length&&!relatedPolitics&&overlap.length<2)return [];
   const proofs=[...new Set([...explicit,...shared,...(relatedPolitics?rowThemes.filter(topic=>politicalThemes.includes(topic)):[])])].map(topic=>({topic,label:topicLabel(topic),quote:evidenceFor(row,topic)})).filter(row=>row.quote);
   if(!storyText(row).trim())return [];
-  const reason=proofs.length?`Enredo: ${proofs.slice(0,3).map(proof=>proof.label).join(', ')}.`:'Elementos da sinopse em comum: '+overlap.slice(0,3).join(', ')+'.';
+  const reason=specificReason(row,proofs,overlap);
   const genreMatches=(row.genres||[]).map(norm).filter(genre=>seedGenres.includes(genre)).length;
   const politicalAffinity=relatedPolitics?Math.min(genreMatches,2)*.65+.4:0;
   const comedyPenalty=relatedPolitics&&!seedGenres.includes('comedy')&&!seedGenres.includes('comedia')&&(row.genres||[]).some(genre=>['comedy','comedia'].includes(norm(genre)))?1:0;
   return [{...row,similarEvidence:proofs,recommendationReason:reason,affinity:(explicit.length*2)+(shared.includes('president')?4:0)+politicalAffinity-comedyPenalty+shared.length*.8+Math.min(overlap.length,5)*.1+row.affinity*.25+(/^\d{4}$/.test(String(row.year))?.5:0)-(savedKeys.has(key(row))?.45:0),inCatalog:savedKeys.has(key(row))}];
- }).sort((a,b)=>b.affinity-a.affinity||a.providerOrder-b.providerOrder).slice(0,limit);
+ }).sort((a,b)=>b.affinity-a.affinity||a.providerOrder-b.providerOrder).slice(0,limit).map((row,index,rows)=>{
+  // Never show the same reason twice in one list: identical synopses get
+  // the title's own year/name appended instead of a repeated generic line.
+  if(rows.findIndex(other=>other.recommendationReason===row.recommendationReason)<index)
+   return {...row,recommendationReason:row.recommendationReason.replace(/\.$/,'')+` (${row.name}${row.year?', '+row.year:''}).`};
+  return row;
+ });
 }
 function catalogItem(meta,type){return {id:meta.imdb_id||meta.id,type:meta.type||type,name:meta.name,originalName:meta.name,year:String(meta.releaseInfo||meta.year||'').slice(0,4),released:meta.released||'',poster:trustedArtwork(meta.poster),genres:Array.isArray(meta.genres)?meta.genres:[],plot:meta.description||'',description:meta.description||'',imdbRating:meta.imdbRating??null,imdbRatingAt:Date.now(),cast:meta.cast||[],directors:Array.isArray(meta.director)?meta.director:meta.director?[meta.director]:[],source:'Cinemeta',sourceUrl:`https://www.imdb.com/title/${meta.imdb_id||meta.id}/`};}
 function finishResult(seed,pool,{existing,includeSaved,query,criteria,thematic,partial}){

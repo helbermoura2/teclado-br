@@ -759,3 +759,16 @@ test('Escolhas do Gemini ficam em lista separada das sugestões do CENA', async 
   assert.ok(!online.includes('complementares do catálogo local'));
   assert.match(editorial, /#similar-panel \.gemini-similar\{/);
 });
+
+// Pedidos do Helber (2026-12-22, fotos 0.28.50): botão direto pra incluir
+// em Quero assistir nas duas listas, sem abrir a ficha.
+test('sugestões do CENA e do Gemini têm botão direto Quero assistir com estado', async () => {
+  const [app, editorial] = await Promise.all([web('app.js'), web('editorial.css')]);
+  assert.match(app, /similarWatchButton\(item\)/);
+  assert.match(app, /\+ Quero assistir/);
+  assert.match(app, /✓ Na sua lista/);
+  assert.match(app, /✓ Já assistiu/);
+  assert.match(app, /save\(item,'watchlist'\)/);
+  assert.match(editorial, /#similar-panel \.similar-watch\{/);
+  assert.match(editorial, /similar-watch-shine/);
+});

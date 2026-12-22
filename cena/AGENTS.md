@@ -22,6 +22,10 @@ em `helbermoura2/cena-downloads` (release `latest`, asset
 - Publicar só com CI verde e verificar no canal que o celular usa
   (`cena-downloads` releases/latest) antes de anunciar. Versão única em
   `web/version.json` (nome + código juntos); preservar pacote e assinatura.
+- Sugestão do CENA é espetacular ou não entra: motivo específico de cada
+  título (tema + gêneros + sinopse real), nunca frase genérica repetida;
+  Gemini complementa só com títulos novos, sem repetir as Sugestões do
+  CENA; as duas listas têm botão direto Quero assistir com estado.
 - Nunca expor tokens, chaves ou segredos em chat, memória ou arquivos.
 
 ## Validar

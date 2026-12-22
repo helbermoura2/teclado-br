@@ -603,6 +603,33 @@ function similaritySummary(result,local=false){
  const count=result.items.length,labels=result.criteriaLabels.length?` Critérios: ${result.criteriaLabels.join(', ')}.`:'';
  return `${count} ${count===1?'opção':'opções'} ${local?'selecionadas com IA local entre enredos verificados':'por proximidade do enredo'}.${count<10?' Não completei a lista com títulos pouco relacionados.':''}${labels}${result.omitted.length?` ${result.omitted.length} ${result.omitted.length===1?'opção encontrada foi omitida':'opções encontradas foram omitidas'} porque já estão no seu catálogo.`:''}${result.partial?' Algumas fontes não responderam; a busca pode estar incompleta.':''}`;
 }
+
+// Direct "Quero assistir" from both suggestion lists, without opening the
+// title sheet; state is explicit when already listed or watched.
+function similarWatchState(item){
+ const saved=items.find(row=>row.id===item.id&&row.type===item.type);
+ if(saved?.status==='watched')return {label:'✓ Já assistiu',done:true};
+ if(saved)return {label:'✓ Na sua lista',done:true};
+ return {label:'+ Quero assistir',done:false};
+}
+function similarWatchButton(item){
+ const state=similarWatchState(item);
+ return `<button class="similar-watch${state.done?' done':''}" data-similar-watch="${escape(item.id)}" data-similar-type="${escape(item.type)}" ${state.done?'disabled':''} aria-label="${escape(state.done?state.label+' — '+item.name:'Adicionar '+item.name+' a Quero assistir')}">${state.label}</button>`;
+}
+function wireSimilarWatch(panel){
+ for(const button of panel.querySelectorAll('[data-similar-watch]:not([disabled])'))button.onclick=async()=>{
+  const item=similarResults.find(row=>row.id===button.dataset.similarWatch&&row.type===button.dataset.similarType);
+  if(!item||button.disabled)return;
+  button.disabled=true;button.textContent='Adicionando…';
+  const ok=await save(item,'watchlist');
+  for(const twin of panel.querySelectorAll(`[data-similar-watch="${CSS.escape(item.id)}"]`)){
+   const state=similarWatchState(item);
+   twin.textContent=ok?state.label:'+ Quero assistir';
+   twin.classList.toggle('done',Boolean(ok&&state.done));
+   twin.disabled=Boolean(ok&&state.done);
+  }
+ };
+}
 function paintSimilar(panel,result,local=false,section='cena'){
  const gemini=section==='gemini';
  const gridEl=panel.querySelector(gemini?'#gemini-grid':'#similar-grid');
@@ -620,13 +647,14 @@ function paintSimilar(panel,result,local=false,section='cena'){
   reasonsEl.replaceChildren();
  }else{
   patchRecommendationCards(gridEl,result.items);
-  reasonsEl.innerHTML=result.items.map(item=>`<details class="similar-evidence"><summary>${escape(item.name)}${item.refinementSource==='gemini'?' · Gemini':item.refinementSource==='local'?' · IA local':item.refinementSource==='catalog'?' · catálogo local':''} · ${escape(item.recommendationReason)}</summary>${(item.similarEvidence||[]).map(proof=>`<p class="muted">${escape(proof.quote)}</p>`).join('')}<small class="muted">Evidência na sinopse consultada. Abra o título para conferir a fonte.</small></details>`).join('');
+  reasonsEl.innerHTML=result.items.map(item=>`<details class="similar-evidence"><summary>${escape(item.name)}${item.refinementSource==='gemini'?' · Gemini':item.refinementSource==='local'?' · IA local':item.refinementSource==='catalog'?' · catálogo local':''} · ${escape(item.recommendationReason)}</summary>${(item.similarEvidence||[]).map(proof=>`<p class="muted">${escape(proof.quote)}</p>`).join('')}<small class="muted">Evidência na sinopse consultada. Abra o título para conferir a fonte.</small></details>${similarWatchButton(item)}`).join('');
  }
  if(!gemini){
   panel.querySelector('#similar-status').textContent=similaritySummary(result,local);
   panel.querySelector('#similar-omitted').replaceChildren();
   if(result.omitted.length){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Quais títulos já estão no meu catálogo?';details.append(summary);for(const item of result.omitted){const line=document.createElement('p');line.className='muted';line.textContent=item.name;details.append(line);}panel.querySelector('#similar-omitted').append(details);}
  }
+ wireSimilarWatch(panel);
  wireImages();for(const button of gridEl.querySelectorAll('button.poster-card[data-id]'))button.onclick=event=>{event.preventDefault();showDetail(similarResults.find(item=>item.id===button.dataset.id&&item.type===button.dataset.type));};
 }
 async function findSimilar(seed,includeSaved=storage.getItem('cena.similar.includeSaved.v1')==='1',query=''){

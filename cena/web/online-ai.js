@@ -49,7 +49,11 @@ export function createOnlineAI(storage,{fetcher=fetch,bridge}={}){
  // reply therefore produced only two Gemini picks in production. Keep each
  // request inside the deployed contract and, when the first reply is below
  // the six-pick floor, ask again only among the remaining candidates.
- const pool=result.candidates.slice(0,24),target=Math.min(6,pool.length),selected=[],chosen=new Set();
+ // Gemini complements the CENA list, never repeats it: titles already
+ // shown in "Sugestões do CENA" (result.items) are excluded from the pool,
+ // and the six-pick floor is completed with new titles only.
+ const shown=new Set((result.items||[]).map(x=>x.id));
+ const pool=result.candidates.filter(x=>!shown.has(x.id)).slice(0,24),target=Math.min(6,pool.length),selected=[],chosen=new Set();
  const ask=async(batch,instruction)=>{
   const request=instruction+(query?` Pedido: ${String(query).slice(0,Math.max(0,200-instruction.length-9))}`:'');
   let response;

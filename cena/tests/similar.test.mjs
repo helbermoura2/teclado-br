@@ -112,3 +112,25 @@ test('retrieval pages deeper into the seed genres instead of only title-word sea
 });
 
 test('shelf holds ten and refinement completes honestly to ten',()=>{const pool=Array.from({length:14},(_,i)=>({id:`tt${3000000+i}`,type:'movie',name:`Space ${i}`,genres:['Sci-Fi'],description:'Astronauts aboard a spaceship in outer space.',year:'2020'}));const spaceSeed={id:'tt9000001',type:'movie',name:'Seed',genres:['Sci-Fi'],description:'An astronaut on a spaceship mission in outer space.'};assert.equal(rankSimilar(spaceSeed,pool).length,10);const merged=mergeRefinement(pool.slice(0,1),pool);assert.equal(merged.length,10);assert.equal(merged[0].refinementSource,'gemini');assert.ok(merged.slice(1).every(x=>x.refinementSource==='catalog'));});
+
+test('every CENA suggestion carries its own specific reason, never the same generic line repeated',()=>{
+ const seed={id:'tt9000010',type:'movie',name:'Seed espacial',genres:['Sci-Fi'],description:'An astronaut travels in outer space aboard a spaceship.'};
+ const plots=[
+  'A lone astronaut aboard a spaceship hears a creature scratching outside the hull.',
+  'Two astronauts stranded on a space station watch Earth burn below them.',
+  'A farmer builds a spaceship in his barn to escape a dying town.',
+  'Cowboys and an alien spaceship collide in the desert of 1873.',
+  'Researchers in Antarctica find a spaceship buried under the ice.',
+  'A cargo spaceship crew wakes from hibernation with no memory.',
+  'The Apollo astronauts fight a failing spaceship on the way home.',
+  'A lone astronaut on a solo mission befriends a spider-like alien.',
+  'A widow receives messages from her astronaut husband lost in space.',
+  'A colony spaceship drifts toward a black hole with children aboard.'];
+ const pool=plots.map((description,i)=>({id:`tt${9100000+i}`,type:'movie',name:`Espacial ${i}`,genres:['Sci-Fi','Drama'],description,year:String(1980+i)}));
+ const rows=rankSimilar(seed,pool,{limit:10});
+ assert.equal(rows.length,10);
+ const reasons=rows.map(row=>row.recommendationReason);
+ assert.equal(new Set(reasons).size,reasons.length,'motivo repetido na lista');
+ assert.ok(reasons.every(reason=>reason!=='Enredo: aventuras espaciais.'));
+ assert.ok(reasons.every(reason=>reason.length>40&&reason.includes('“')),'motivo sem sinopse real do título');
+});
