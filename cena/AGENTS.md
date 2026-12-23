@@ -26,6 +26,10 @@ em `helbermoura2/cena-downloads` (release `latest`, asset
   título (tema + gêneros + sinopse real), nunca frase genérica repetida;
   Gemini complementa só com títulos novos, sem repetir as Sugestões do
   CENA; as duas listas têm botão direto Quero assistir com estado.
+- Escolhas do Gemini: piso de seis títulos novos, sempre. Pool de
+  candidatos desacoplado da prateleira do CENA, resposta curta/vazia/
+  falha complementa com nova chamada entre os restantes e item inválido
+  é filtrado, nunca derruba a resposta toda nem congela a lista em 3.
 - Nunca expor tokens, chaves ou segredos em chat, memória ou arquivos.
 
 ## Validar

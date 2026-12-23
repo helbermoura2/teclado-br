@@ -53,7 +53,7 @@ export function createOnlineAI(storage,{fetcher=fetch,bridge}={}){
  // shown in "Sugestões do CENA" (result.items) are excluded from the pool,
  // and the six-pick floor is completed with new titles only.
  const shown=new Set((result.items||[]).map(x=>x.id));
- const pool=result.candidates.filter(x=>!shown.has(x.id)).slice(0,24),target=Math.min(6,pool.length),selected=[],chosen=new Set();
+ const pool=result.candidates.filter(x=>!shown.has(x.id)).slice(0,40),target=Math.min(6,pool.length),selected=[],chosen=new Set();
  const ask=async(batch,instruction)=>{
   const request=instruction+(query?` Pedido: ${String(query).slice(0,Math.max(0,200-instruction.length-9))}`:'');
   let response;
@@ -62,25 +62,37 @@ export function createOnlineAI(storage,{fetcher=fetch,bridge}={}){
   let data;try{data=await response.json();}catch{throw Error('O servidor não retornou uma resposta compatível com o CENA.');}
   if(!response.ok)throw Error(response.status===401?'Token recusado pelo Worker. Confira CENA_AI_ACCESS_TOKEN.':String(data.error||'Não consegui consultar o Gemini.').slice(0,500));
   const allowed=new Map(batch.map(x=>[x.id,x])),seen=new Set();
-  if(!Array.isArray(data.items)||data.items.length>10||data.items.some(x=>!x||!allowed.has(x.id)||seen.has(x.id)||!seen.add(x.id)||typeof x.reason!=='string'||!x.reason.trim()||x.reason.length>500))throw Error('Resposta incompatível com os candidatos do catálogo.');
-  return data.items.map(x=>({...allowed.get(x.id),recommendationReason:x.reason,similarEvidence:[]}));
+  if(!Array.isArray(data.items))throw Error('Resposta incompatível com os candidatos do catálogo.');
+  // One malformed pick must not discard the whole reply: that silently
+  // froze the shelf below the six-pick floor (photo 2026-12-22, 3 picks).
+  // Keep only verified, unique IDs with a reason, truncated to contract.
+  return data.items.filter(x=>x&&allowed.has(x.id)&&!seen.has(x.id)&&seen.add(x.id)&&typeof x.reason==='string'&&x.reason.trim()).slice(0,10).map(x=>({...allowed.get(x.id),recommendationReason:x.reason.trim().slice(0,500),similarEvidence:[]}));
  };
- let batch=pool.slice(0,20),emptyReplies=0;
- for(let attempt=0;attempt<4&&selected.length<target&&batch.length;attempt++){
+ // The six-pick floor is a promise, not a hope: a short, empty or failed
+ // completion reply retries among the remaining candidates (rotating the
+ // batch so the same head is not re-asked) instead of silently keeping a
+ // partial shelf. Only a rate limit stops the loop early.
+ let cursor=0,lastError=null;
+ for(let attempt=0;attempt<6&&selected.length<target;attempt++){
+  const remaining=pool.filter(x=>!chosen.has(x.id));
+  if(!remaining.length)break;
+  const start=remaining.length>20?cursor%remaining.length:0;
+  const batch=[...remaining.slice(start),...remaining.slice(0,start)].slice(0,20);
   const needed=target-selected.length;
   const instruction=attempt===0
    ?`Retorne de ${target} a ${Math.min(10,pool.length)} opções ranqueadas, cada uma com motivo curto; só retorne menos se as demais forem claramente irrelevantes.`
    :`Complete a seleção anterior: escolha exatamente ${needed} ${needed===1?'opção':'opções'} destes candidatos restantes, ranqueadas e com motivo curto. Todos já passaram no filtro de enredo; não devolva menos.`;
   let rows;
   try{rows=await ask(batch,instruction);}
-  catch(error){if(!selected.length)throw error;break;}
-  if(!rows.length){
-   emptyReplies++;
-   if(selected.length||pool.length<=target||emptyReplies>1)break;
+  catch(error){
+   lastError=error;
+   if(/Limite do Gemini/.test(error.message))break;
+   cursor+=needed;continue;
   }
+  if(!rows.length){cursor+=needed;continue;}
   for(const row of rows)if(!chosen.has(row.id)&&selected.length<10){chosen.add(row.id);selected.push(row);}
-  batch=pool.filter(x=>!chosen.has(x.id)).slice(0,20);
  }
+ if(!selected.length&&lastError)throw lastError;
  return selected;
  },
  async identifyCover(image,lines=[],regions=[]){
