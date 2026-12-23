@@ -48,7 +48,7 @@ test('a short Gemini reply is completed among the remaining candidates without e
  assert.match(requests[0].query,/^Retorne de 6 a 10/);
 });
 
-test('six Gemini picks need no completion request and a failed completion keeps the honest partial selection',async()=>{
+test('six Gemini picks need no completion request and a failed completion retries before keeping the honest partial selection',async()=>{
  const candidates=Array.from({length:12},(_,i)=>({id:`tt${4100000+i}`,type:'movie',name:`Candidate ${i}`,description:'Tema.'}));
  let calls=0;
  const complete=createOnlineAI(storage(),{fetcher:async(url,options)=>{calls++;const body=JSON.parse(options.body);return {ok:true,json:async()=>({items:body.candidates.slice(0,6).map(x=>({id:x.id,reason:'Motivo.'}))})};}});
@@ -64,7 +64,7 @@ test('six Gemini picks need no completion request and a failed completion keeps 
  }});
  partial.save('https://cena-ia.terrestre.workers.dev','fixture-token');
  assert.equal((await partial.select({seed:{id:'tt0118571',type:'movie',name:'Seed'},candidates})).length,2);
- assert.equal(calls,2);
+ assert.equal(calls,6);
 });
 
 test('Gemini never repeats titles already in the CENA list and completes the floor with new ones',async()=>{
@@ -80,4 +80,21 @@ test('Gemini never repeats titles already in the CENA list and completes the flo
  assert.equal(rows.length,6);
  assert.ok(rows.every(row=>!cenaItems.some(item=>item.id===row.id)),'título repetido entre CENA e Gemini');
  assert.ok(requests.every(body=>body.candidates.every(x=>!cenaItems.some(item=>item.id===x.id))));
+});
+
+test('a completion that fails or returns a malformed pick still completes six new titles',async()=>{
+ const candidates=Array.from({length:40},(_,i)=>({id:`tt${4300000+i}`,type:'movie',name:`Candidate ${i}`,description:'Aventuras espaciais.'}));
+ const cenaItems=candidates.slice(0,10);
+ let calls=0;
+ const api=createOnlineAI(storage(),{fetcher:async(url,options)=>{
+  calls++;const body=JSON.parse(options.body);
+  if(calls===2)throw Error('offline');
+  if(calls===1)return {ok:true,json:async()=>({items:[...body.candidates.slice(0,3).map(x=>({id:x.id,reason:'Motivo.'})),{id:'tt9999999',reason:'inventado'},{id:body.candidates[3].id,reason:'x'.repeat(900)}]})};
+  return {ok:true,json:async()=>({items:body.candidates.slice(0,2).map(x=>({id:x.id,reason:'Motivo.'}))})};
+ }});
+ api.save('https://cena-ia.terrestre.workers.dev','fixture-token');
+ const rows=await api.select({seed:{id:'tt0118571',type:'movie',name:'Seed'},candidates,items:cenaItems},'aventuras espaciais');
+ assert.ok(rows.length>=6,`piso de seis não cumprido: ${rows.length}`);
+ assert.ok(rows.every(row=>!cenaItems.some(item=>item.id===row.id)),'título repetido entre CENA e Gemini');
+ assert.ok(rows.every(row=>row.recommendationReason.length<=500));
 });

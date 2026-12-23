@@ -71,7 +71,10 @@ function finishResult(seed,pool,{existing,includeSaved,query,criteria,thematic,p
  const unique=[...new Map(pool.map(item=>[key(item),item])).values()];
  const eligible=rankSimilar(seed,unique,{existing,includeSaved:true,limit:1000,query});
  const saved=new Set(existing.map(key)),omitted=includeSaved?[]:eligible.filter(item=>saved.has(key(item)));
- const candidates=eligible.filter(item=>includeSaved||!saved.has(key(item))).slice(0,24);
+ // 40 candidates: the CENA shelf shows 10 and Gemini must complete six
+ // NEW titles without repeating it, so a 24 cap left as few as 3 in the
+ // Gemini pool when eligibility was thin (photo 2026-12-22).
+ const candidates=eligible.filter(item=>includeSaved||!saved.has(key(item))).slice(0,40);
  return {seed,candidates,items:candidates.slice(0,10),criteria,criteriaLabels:requestLabels(criteria),omitted:omitted.map(({id,type,name})=>({id,type,name})),thematic,partial,searched:unique.length};
 }
 export class SimilarEngine {
