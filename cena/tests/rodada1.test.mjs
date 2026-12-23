@@ -745,24 +745,25 @@ test('Cartão de sugestão ocupa a coluna inteira do trilho', async () => {
   assert.match(loop, /\.recommendation-reason\[hidden\]\{display:none\}/);
 });
 
-// Pedido do Helber (2026-12-21): refinar com Gemini abre outra lista,
-// separada das sugestões do CENA — nada de completar a prateleira do
-// Gemini com títulos do catálogo local na mesma grade.
-test('Escolhas do Gemini ficam em lista separada das sugestões do CENA', async () => {
+// Pedido do Helber (2026-12-21/22): refinar abre outra lista, separada
+// das sugestões do CENA — desde a 0.28.53 quem refina é a Alberta, no
+// aparelho, e o Gemini só entra de reserva para fechar o piso de seis.
+test('Escolhas da Alberta ficam em lista separada das sugestões do CENA', async () => {
   const [app, editorial] = await Promise.all([web('app.js'), web('editorial.css')]);
   assert.match(app, /id="cena-similar"[^>]*>.*Sugestões do CENA/s);
-  assert.match(app, /id="gemini-similar"[^>]*hidden>.*Escolhas do Gemini/s);
-  assert.match(app, /id="gemini-grid"/);
+  assert.match(app, /id="alberta-similar"[^>]*hidden>.*Escolhas da Alberta/s);
+  assert.match(app, /id="alberta-grid"/);
+  assert.match(app, /Refinar com a Alberta/);
   const online = app.slice(app.indexOf("if(useLocal==='online')"), app.indexOf('if(useLocal===true'));
-  assert.match(online, /paintSimilar\(panel,\{\.\.\.result,items:geminiItems\},false,'gemini'\)/);
-  assert.ok(!online.includes('mergeRefinement'), 'Gemini voltou a misturar complementos do CENA');
-  assert.ok(!online.includes('complementares do catálogo local'));
-  assert.match(editorial, /#similar-panel \.gemini-similar\{/);
+  assert.match(online, /refineWithAlberta\(result/);
+  assert.match(online, /paintSimilar\(panel,\{\.\.\.result,items:refined\.items,albertaSummary:refined\.summary\},false,'alberta'\)/);
+  assert.ok(!online.includes('mergeRefinement'), 'Refinar voltou a misturar complementos do CENA');
+  assert.match(editorial, /#similar-panel \.alberta-similar\{/);
 });
 
 // Pedidos do Helber (2026-12-22, fotos 0.28.50): botão direto pra incluir
 // em Quero assistir nas duas listas, sem abrir a ficha.
-test('sugestões do CENA e do Gemini têm botão direto Quero assistir com estado', async () => {
+test('sugestões do CENA e da Alberta têm botão direto Quero assistir com estado', async () => {
   const [app, editorial] = await Promise.all([web('app.js'), web('editorial.css')]);
   assert.match(app, /similarWatchButton\(item\)/);
   assert.match(app, /\+ Quero assistir/);

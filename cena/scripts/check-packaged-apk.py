@@ -31,6 +31,11 @@ with ZipFile(apk) as archive:
     assert animation[loop + 12:loop + 14] == b'\x00\x00'
     assert archive.read('assets/brand-still.webp')[8:12] == b'WEBP'
     assert 'assets/online-ai.js' in archive.namelist()
+    # Alberta no Refinar (0.28.53): curadoria local embarcada, Gemini reserva.
+    assert 'assets/alberta-refine.js' in archive.namelist()
+    assert 'refineWithAlberta' in archive.read('assets/alberta-refine.js').decode()
+    assert 'Escolhas da Alberta' in app and 'Refinar com a Alberta' in app
+    assert 'Escolhas do Gemini' not in app
     assert 'assets/title-aliases.js' in archive.namelist()
     assert 'assets/cover-reading.js' in archive.namelist()
     assert 'camera-reading' in app
