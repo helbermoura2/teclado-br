@@ -93,3 +93,11 @@ test('tela do Refinar é da Alberta, com Quero assistir e Gemini só de reserva'
  assert.match(editorial,/#similar-panel \.alberta-similar\{/);
  assert.match(editorial,/alberta-aurora/,'faixa da Alberta animada');
 });
+
+test('ficha Assistido tem botão Não assisti que desfaz e volta para Quero assistir',async()=>{
+ const app=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+ assert.match(app,/id="unmark-watched"[^>]*>.*Não assisti/);
+ assert.match(app,/unmark-watched.*save\(item,'watchlist'.*Assistido desfeito\. Voltou para Quero assistir/s);
+ assert.match(app,/setFeedback\(storage,item,''\)/);
+ assert.match(app,/removeSuggestionOutcome\(storage,item,'watched'\)/);
+});

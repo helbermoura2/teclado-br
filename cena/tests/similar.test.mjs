@@ -134,3 +134,33 @@ test('every CENA suggestion carries its own specific reason, never the same gene
  assert.ok(reasons.every(reason=>reason!=='Enredo: aventuras espaciais.'));
  assert.ok(reasons.every(reason=>reason.length>40&&reason.includes('“')),'motivo sem sinopse real do título');
 });
+
+test('90 Decibéis: strict shelf thin still leaves Alberta at least six new specific picks',async()=>{
+ const {refineWithAlberta}=await import('../web/alberta-refine.js');
+ const seed90={id:'tt9000090',type:'movie',name:'90 Decibéis',year:'2025',genres:['Drama'],directors:['Fellipe Barbosa'],description:'Uma mãe começa a ficar surda total e passa a trabalhar com vários PcDs, reconstruindo a vida e a família.'};
+ const strictOne={id:'tt9000091',type:'movie',name:'Estrito Um',year:'2026',genres:['Drama'],description:'In Watts, California, a boy attempts to connect with his distant father through the world while sensing danger.',imdbRating:7.1};
+ const dramas=Array.from({length:12},(_,i)=>({id:'tt90001'+String(10+i),type:'movie',name:'Drama humano '+i,year:String(2015+i),genres:['Drama'],imdbRating:7+i/10,poster:'https://example.invalid/'+i+'.jpg',description:[
+  'A deaf drummer loses his hearing and learns sign language in a shelter for deaf people.',
+  'A mother raises her deaf daughter while the family learns to communicate again.',
+  'A woman with a disability fights for inclusion at work and rebuilds her life.',
+  'A blind musician and his mother face loss, grief and a new beginning together.',
+  'A single mother cares for her autistic son and finds support in her community.',
+  'A wheelchair athlete returns to competition after illness changed everything.',
+  'A widow mother rebuilds her family after grief and discovers a new purpose.',
+  'A teacher who is deaf helps disabled students believe in their future.',
+  'A mother faces cancer while protecting her children and her dignity.',
+  'A man with hearing loss learns libras and reconnects with his daughter.',
+  'A family welcomes a child with Down syndrome and changes forever.',
+  'A mother losing her sight teaches her son to see the world differently.'][i]}));
+ const more=Array.from({length:14},(_,i)=>({id:'tt90002'+String(10+i),type:'movie',name:'Drama reserva '+i,year:String(2001+i),genres:['Drama'],imdbRating:6.8+i/20,description:'A mother and her family rebuild their lives after loss, illness and a difficult new beginning in town '+i+'.'}));
+ const engine=new SimilarEngine({details:async item=>item,search:async()=>[],engine:{catalog:async()=>({items:[strictOne,...dramas,...more]})},fetcher:async()=>({ok:true,json:async()=>({metas:[]})})});
+ const result=await engine.find(seed90);
+ assert.ok(result.candidates.length>=result.items.length+6,'pool reserva fino: '+result.candidates.length);
+ const refined=await refineWithAlberta(result);
+ assert.ok(refined.items.length>=6,'Alberta abaixo do piso: '+refined.items.length);
+ const cena=new Set(result.items.map(item=>item.id));
+ assert.ok(refined.items.every(item=>!cena.has(item.id)),'repetiu Sugestões do CENA');
+ assert.equal(new Set(refined.items.map(item=>item.id)).size,refined.items.length);
+ assert.equal(new Set(refined.items.map(item=>item.recommendationReason)).size,refined.items.length,'motivo repetido');
+ assert.ok(refined.items.every(item=>item.recommendationReason.length>=50));
+});
