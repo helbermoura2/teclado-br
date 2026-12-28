@@ -67,15 +67,43 @@ export function rankSimilar(seed,candidates,{existing=[],includeSaved=true,limit
  });
 }
 function catalogItem(meta,type){return {id:meta.imdb_id||meta.id,type:meta.type||type,name:meta.name,originalName:meta.name,year:String(meta.releaseInfo||meta.year||'').slice(0,4),released:meta.released||'',poster:trustedArtwork(meta.poster),genres:Array.isArray(meta.genres)?meta.genres:[],plot:meta.description||'',description:meta.description||'',imdbRating:meta.imdbRating??null,imdbRatingAt:Date.now(),cast:meta.cast||[],directors:Array.isArray(meta.director)?meta.director:meta.director?[meta.director]:[],source:'Cinemeta',sourceUrl:`https://www.imdb.com/title/${meta.imdb_id||meta.id}/`};}
+// Relaxed reserve pool for Alberta/Gemini only. Photo 2026-12-27
+// (90 Decibéis): strict eligibility found ONE title, Alberta correctly
+// excluded the CENA shelf and was left with zero, Gemini too. The CENA
+// shelf stays strict; when fewer than 16 strict titles exist (10 shelf +
+// 6 new), same-genre titles with real synopses join `candidates` ranked
+// by shared human themes, genre and synopsis words, each with its own
+// specific reason. Explicit required topics are never relaxed.
+function relaxedCandidates(seed,unique,eligible,criteria){
+ if(criteria.required.length)return [];
+ const taken=new Set(eligible.map(key)),seedThemes=narrativeTopics(seed),seedGenres=(seed.genres||[]).map(norm);
+ const seedWords=new Set(norm(storyText(seed)).match(/[a-z]{5,}/g)||[]);
+ const stop=new Set(['their','after','which','about','there','where','while','before','during','other','would','being','people','story','young','family','years','filme','historia']);
+ return unique.filter(item=>valid(item)&&item.type===seed.type&&key(item)!==key(seed)&&!taken.has(key(item))&&storyText(item).trim().length>=40&&fitsSimilarityRequest(item,criteria)).map(item=>{
+  const shared=narrativeTopics(item).filter(topic=>seedThemes.includes(topic));
+  const genreOverlap=(item.genres||[]).map(norm).filter(genre=>seedGenres.includes(genre)).length;
+  const overlap=[...new Set(norm(storyText(item)).match(/[a-z]{5,}/g)||[])].filter(word=>seedWords.has(word)&&!stop.has(word));
+  if(!shared.length&&!genreOverlap&&overlap.length<2)return null;
+  const proofs=shared.map(topic=>({topic,label:topicLabel(topic),quote:evidenceFor(item,topic)})).filter(row=>row.quote);
+  const rating=Number(item.imdbRating)||0;
+  const affinity=shared.length*3+genreOverlap*1.2+Math.min(overlap.length,6)*.25+Math.max(0,rating-6)*.3+(item.poster?.25:0);
+  return {...item,similarEvidence:proofs,recommendationReason:specificReason(item,proofs,overlap),affinity,relaxedCandidate:true};
+ }).filter(Boolean).sort((a,b)=>b.affinity-a.affinity);
+}
 function finishResult(seed,pool,{existing,includeSaved,query,criteria,thematic,partial}){
  const unique=[...new Map(pool.map(item=>[key(item),item])).values()];
  const eligible=rankSimilar(seed,unique,{existing,includeSaved:true,limit:1000,query});
  const saved=new Set(existing.map(key)),omitted=includeSaved?[]:eligible.filter(item=>saved.has(key(item)));
- // 40 candidates: the CENA shelf shows 10 and Gemini must complete six
- // NEW titles without repeating it, so a 24 cap left as few as 3 in the
- // Gemini pool when eligibility was thin (photo 2026-12-22).
- const candidates=eligible.filter(item=>includeSaved||!saved.has(key(item))).slice(0,40);
- return {seed,candidates,items:candidates.slice(0,10),criteria,criteriaLabels:requestLabels(criteria),omitted:omitted.map(({id,type,name})=>({id,type,name})),thematic,partial,searched:unique.length};
+ // 40 candidates: the CENA shelf shows 10 and Alberta/Gemini must complete
+ // six NEW titles without repeating it. Strict shelf in `items`; reserve
+ // pool in `candidates` (see relaxedCandidates, photo 2026-12-27).
+ const strict=eligible.filter(item=>includeSaved||!saved.has(key(item)));
+ let candidates=strict.slice(0,40);
+ if(candidates.length<16){
+  const reserve=relaxedCandidates(seed,unique,eligible,criteria).filter(item=>includeSaved||!saved.has(key(item)));
+  candidates=[...candidates,...reserve].slice(0,40);
+ }
+ return {seed,candidates,items:strict.slice(0,10),criteria,criteriaLabels:requestLabels(criteria),omitted:omitted.map(({id,type,name})=>({id,type,name})),thematic,partial,searched:unique.length};
 }
 export class SimilarEngine {
  constructor({storage,fetcher=fetch,details=getTitleDetails,engine,search}={}){this.storage=storage;this.fetcher=(...args)=>fetcher(...args);this.details=details;this.search=search||((query)=>searchPublicTitles(query,this.fetcher));this.engine=engine||new RecommendationEngine({storage,fetcher,details});this.pools=new Map();}

@@ -14,7 +14,7 @@ import {seriesUniverse,seriesCards,nextEpisodeEntries,combineContinuity,traktPau
 import {mountVisionModel} from './vision-model-panel.js';
 import {mountBackup} from './backup.js';
 import {readCollections,createCollection,collectionItems,mountTitleCollections} from './collections.js';
-import {mountFeedback,readFeedback,applyCardFeedback,recordSuggestionOutcome,removeSuggestionOutcome} from './feedback.js';
+import {mountFeedback,readFeedback,applyCardFeedback,recordSuggestionOutcome,removeSuggestionOutcome,setFeedback} from './feedback.js';
 import {buildTasteProfile,readTasteAdjustments,setTasteAdjustment} from './taste-features.js';
 import {mountCalendar} from './calendar.js';
 import {mountRetrospective,slideNumber} from './retrospective.js';
@@ -1521,7 +1521,7 @@ window.CenaVisualResult = result => {
 function syncDetailActions(message, pending=false){
   const status=$('#detail-action-status');
   if(status&&message!==undefined)status.textContent=message;
-  for(const control of document.querySelectorAll('#add-title,#mark-status,#detail-primary,#remove-title')){
+  for(const control of document.querySelectorAll('#add-title,#mark-status,#detail-primary,#remove-title,#unmark-watched')){
     control.disabled=busy;
   }
   $('#detail-list-actions')?.setAttribute('aria-busy',String(pending));
@@ -1566,7 +1566,7 @@ async function save(item, status = 'watchlist', capture = null, options = {}) {
     if(item.recommendationReason)recordSuggestionOutcome(storage,item,status);
     markLibrarySaved();
     sendTraktInventory();
-    const message=status==='watched'?'Marcado como assistido.':'Adicionado à sua lista.';
+    const message=options.message||(status==='watched'?'Marcado como assistido.':'Adicionado à sua lista.');
     if(detail?.isConnected&&$('#detail').open&&detailItem?.id===item.id&&detailItem.type===item.type){
       showDetail(detailItem,!$('#detail-loading')?.textContent,capture);
       if (undo) showDetailUndo(message, undo); else syncDetailActions(message);
@@ -1888,7 +1888,7 @@ function showDetailContent(item, enriched = false, capture = null) {
   const viewStatus=viewingStatus(item);
   const pillStatus={green:'watched',purple:'watchlist',orange:'progress'}[viewStatus.color];
   const statusPill=pillStatus?`<span class="detail-status-pill status-label" data-status="${pillStatus}">${statusIcon(pillStatus,15)} ${escape(viewStatus.label)}</span>`:'';
-  const footerSecondary=saved?.status==='watched'?`<button class="secondary detail-footer-secondary" id="mark-status">${icon('restart-line')} Rever depois</button>`:'';
+  const footerSecondary=saved?.status==='watched'?`<button class="secondary detail-footer-secondary" id="unmark-watched" aria-label="Não assisti ${escape(item.name)}: desfazer Assistido e voltar para Quero assistir">${icon('restart-line')} Não assisti</button>`:'';
   const wasOpen=dialog.open;
   $('#detail-content').innerHTML = `<div class="detail-backdrop" id="detail-backdrop" aria-hidden="true"></div><div class="detail-top">${poster(item)}<div>${statusPill}<div class="eyebrow">${titleType(item)}</div><h2 id="detail-title">${escape(item.name)}</h2>${scoreMarkup(item)}<span class="meta">${escape(item.year)}${!capture && item.genre ? ` · ${escape(item.genre)}` : ''}</span></div></div><div class="detail-body${wasOpen?'':' detail-cascade'}"><section class="detail-summary" aria-labelledby="synopsis-title"><h3 id="synopsis-title">Sinopse</h3><p id="detail-synopsis" class="synopsis-clamp" hidden></p><p class="muted" id="synopsis-status" role="status"></p><button class="link-button" id="synopsis-expand" aria-controls="detail-synopsis" aria-expanded="false" hidden>Ler sinopse completa</button><button class="link-button" id="synopsis-retry" hidden>Tentar traduzir novamente</button><button class="link-button" id="synopsis-cancel" hidden>Manter texto original</button><div class="synopsis-media"><a class="trailer-card" id="trailer-link" rel="noopener noreferrer"><span class="trailer-play" aria-hidden="true">${icon('play-line')}</span><span class="trailer-copy"><strong></strong><small></small></span><span class="trailer-arrow" aria-hidden="true">${icon('external-link-line')}</span></a><a class="trailer-search" id="trailer-search" rel="noopener noreferrer" hidden>Buscar outro trailer no YouTube ${icon('external-link-line')}</a></div></section>${captureReview}<div class="detail-action-grid"><button class="secondary" id="rate-title">${icon('star-line')} Avaliar</button><button class="secondary" id="share-title">${icon('share-forward-line')} Criar Story</button><button class="secondary" id="where-watch" aria-expanded="false" aria-controls="detail-providers">${icon('tv-line')} Onde assistir</button><button class="secondary" id="similar-titles">${icon('sparkling-line')} Semelhantes</button></div><div id="detail-providers" data-stream-key="${escape(item.type+':'+item.id)}" data-justwatch="${escape(justWatchSearchUrl(item))}" aria-live="polite" hidden></div><div id="similar-panel"></div><p id="detail-loading" class="muted" role="status">${enriched ? '' : 'Buscando sinopse e ficha técnica…'}</p>${enriched?'':'<div class="detail-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>'}<div id="title-watch-history"></div><div id="series-detail-state"></div>${item.type==='series'?'<section id="episode-manager" class="detail-section"></section>':''}<div class="detail-tertiary"><section class="detail-section" id="title-collections"></section><section class="detail-section" id="title-feedback"></section><div class="detail-tertiary-block"><h3>Metadados</h3><div id="detail-facts">${detailFacts(item)}</div><p class="muted" id="trakt-item-state">${escape(traktItemLabel(item,traktState))}</p>${saved?.watchedSource === "Nuvio" ? `<p class="muted">${icon('check-line')} Assistido confirmado no histórico Nuvio.</p>` : ''}${saved?.watchedSource === "Trakt" ? `<p class="muted">${icon('check-line')} Assistido confirmado no histórico Trakt.</p>` : ''}<p class="muted">${apiBase === 'local' ? 'Sua lista fica salva neste aparelho.' : 'A lista foi atualizada no servidor. Atualize o catálogo no player.'}</p>${item.sourceUrl ? `<p class="muted">Metadados: <a href="${escape(item.sourceUrl)}" target="_blank" rel="noreferrer">${escape(item.source || "Catálogo")}</a></p>` : ''}<div id="detail-direct-send"></div></div></div>${saved ? `<div class="detail-remove-zone"><button id="remove-title">${icon('delete-bin-line')} Remover da lista</button><p class="muted">Sai na hora; dá para desfazer por alguns segundos.</p></div>` : ''}<div id="story-editor"></div></div><div class="detail-footer" id="detail-list-actions"><p class="detail-footer-status" id="detail-action-status" role="status" aria-live="polite"></p>${footerSecondary}<button class="primary" id="${primaryId}">${icon(primary.icon)} ${escape(primary.label)}</button></div>`;
   mountDirectSend($('#detail-direct-send'),item);
@@ -1932,6 +1932,7 @@ function showDetailContent(item, enriched = false, capture = null) {
     };
   }
   if ($('#mark-status')) $('#mark-status').onclick = async event => {const doneBusy=setButtonBusy(event.currentTarget,'Salvando…');const ok=await save(item, saved.status === 'watched' ? 'watchlist' : 'watched', capture);doneBusy(Boolean(ok));if(ok)flashButtonDone('#detail-primary,#add-title,#mark-status');};
+  if ($('#unmark-watched')) $('#unmark-watched').onclick = async event => {const doneBusy=setButtonBusy(event.currentTarget,'Desfazendo…');const ok=await save(item,'watchlist',capture,{message:'Assistido desfeito. Voltou para Quero assistir.'});if(ok){if(readFeedback(storage)[item.type+':'+item.id]?.value==='seen')setFeedback(storage,item,'');removeSuggestionOutcome(storage,item,'watched');}doneBusy(Boolean(ok));if(ok)flashButtonDone('#detail-primary,#add-title,#mark-status');};
   if ($('#remove-title')) {
     // Reversível não confirma: remove na hora e o toast oferece Desfazer.
     $('#remove-title').onclick=async event=>{const doneBusy=setButtonBusy(event.currentTarget,'Removendo…');await remove(item);doneBusy(true,'Removido');};
