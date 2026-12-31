@@ -1,7 +1,7 @@
 /* Alberta do CENA viva: respiração, peso, luz de cinema. Premium, sem mínimo. */
 .alberta-cena{display:flex;align-items:center;gap:14px;margin:14px 0;padding:14px;border:1px solid #a855f755;border-radius:24px;background:radial-gradient(120% 160% at 18% 0%,#7c3aed44,transparent 55%),linear-gradient(145deg,#1b0f2e,#0a0614 70%);box-shadow:0 18px 44px #000c,inset 0 1px #ffffff22;overflow:hidden}
-.alberta-cena-palco{position:relative;flex:0 0 118px;height:148px}
-.alberta-cena-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center;border-radius:18px;transform-origin:50% 92%;animation:alberta-respira 3.6s ease-in-out infinite;box-shadow:0 14px 30px #000a}
+.alberta-cena-palco{position:relative;flex:0 0 132px;height:168px}
+.alberta-cena-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center;border-radius:18px;transform-origin:50% 92%;animation:alberta-respira 3.2s ease-in-out infinite;box-shadow:0 14px 30px #000a}
 .alberta-cena-luz{position:absolute;inset:-18% -30% auto;height:70%;background:radial-gradient(50% 60% at 50% 0%,#e9d5ff66,transparent 70%);filter:blur(6px);animation:alberta-luz 4.8s ease-in-out infinite;pointer-events:none}
 .alberta-cena-chao{position:absolute;left:12%;right:12%;bottom:-4px;height:12px;border-radius:50%;background:radial-gradient(50% 100% at 50% 50%,#a855f788,transparent 70%);animation:alberta-chao 3.6s ease-in-out infinite}
 .alberta-cena-fala{min-width:0}
@@ -11,8 +11,8 @@
 .alberta-cena-refinar{margin:10px 0 4px;padding:11px}
 .alberta-cena-refinar .alberta-cena-palco{flex-basis:92px;height:116px}
 .alberta-cena-refinar .alberta-cena-fala p{font-size:15.5px}
-@keyframes alberta-respira{0%,100%{transform:translateX(-2.2px) scale(1)}50%{transform:translateX(2.2px) scale(1.022) translateY(-2px)}}
+@keyframes alberta-respira{0%,100%{transform:translateX(-6px) translateY(0) rotate(-2deg) scale(1)}25%{transform:translateX(0) translateY(-7px) rotate(0deg) scale(1.035)}50%{transform:translateX(6px) translateY(-2px) rotate(2deg) scale(1.045)}75%{transform:translateX(0) translateY(-8px) rotate(.6deg) scale(1.03)}}
 @keyframes alberta-luz{0%,100%{opacity:.55}50%{opacity:1}}
-@keyframes alberta-chao{0%,100%{transform:scaleX(.94);opacity:.7}50%{transform:scaleX(1.06);opacity:1}}
+@keyframes alberta-chao{0%,100%{transform:translateX(-6px) scaleX(.88);opacity:.65}50%{transform:translateX(6px) scaleX(1.12);opacity:1}}
 @keyframes alberta-selo{0%,100%{box-shadow:0 6px 18px #7c3aed55,inset 0 1px #ffffff55}50%{box-shadow:0 8px 26px #a855f799,inset 0 1px #ffffff88}}
 @media (prefers-reduced-motion:reduce){.alberta-cena-img,.alberta-cena-luz,.alberta-cena-chao,.alberta-cena-selo{animation:none}}
