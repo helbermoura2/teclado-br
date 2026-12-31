@@ -33,6 +33,9 @@ with ZipFile(apk) as archive:
     assert 'assets/online-ai.js' in archive.namelist()
     # Alberta no Refinar (0.28.53): curadoria local embarcada, Gemini reserva.
     assert 'assets/alberta-refine.js' in archive.namelist()
+    assert 'assets/alberta-cena.css' in archive.namelist() and 'alberta-cena.css' in index
+    assert 'assets/alberta-cena.js' in archive.namelist() and 'albertaCenaHTML' in archive.read('assets/alberta-cena.js').decode()
+    assert archive.read('assets/alberta-cena.webp')[8:12] == b'WEBP'
     assert 'refineWithAlberta' in archive.read('assets/alberta-refine.js').decode()
     assert 'Escolhas da Alberta' in app and 'Refinar com a Alberta' in app
     assert 'Escolhas do Gemini' not in app
