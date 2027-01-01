@@ -49,3 +49,13 @@ test('Presença completa ligada no app real: memória, apresentação e story',a
   assert.match(editor,/id="story-alberta"/);
   assert.match(editor,/share-story-video/);
 });
+
+test('Alberta toca no aparelho: CSP libera midia embutida e WebView nao exige toque', async () => {
+  const [index, server, main] = await Promise.all([
+    readFile(new URL('../web/index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../server/app.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../android/app/src/main/java/app/cena/MainActivity.kt', import.meta.url), 'utf8')]);
+  assert.match(index, /media-src 'self' data: blob:/, 'index libera video e voz embutidos');
+  assert.match(server, /media-src 'self' data: blob:/, 'servidor libera video e voz embutidos');
+  assert.match(main, /mediaPlaybackRequiresUserGesture = false/, 'clipe mudo em loop toca sem toque');
+});

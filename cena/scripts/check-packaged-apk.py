@@ -41,6 +41,7 @@ with ZipFile(apk) as archive:
     alberta_js = archive.read('assets/alberta-cena.js').decode()
     assert 'data:video/mp4;base64,' in alberta_js and 'data:audio/mpeg;base64,' in alberta_js
     assert 'Ouvir a Alberta' in alberta_js and 'albertaApresenta' in alberta_js
+    assert "media-src 'self' data: blob:" in index, 'CSP precisa liberar video e voz embutidos'
     assert 'albertaMemoria' in app and 'ultimoAssistido' in app
     assert 'story-alberta' in archive.read('assets/story-editor.js').decode()
     assert 'storyAlberta' in archive.read('assets/story-layout.js').decode()
