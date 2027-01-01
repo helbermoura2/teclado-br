@@ -2,6 +2,7 @@ import {rankRecommendations,RecommendationEngine} from './recommendations.js';
 import {getTitleDetails,searchPublicTitles} from './search-public.js';
 import {trustedArtwork} from './artwork.js';
 import {narrativeTopics,evidenceFor,storyText,parseSimilarityRequest,fitsSimilarityRequest,requestLabels,themeQueries,topicLabel} from './similarity-criteria.js';
+import {bertimbauScore} from './bertimbau.js';
 const key=item=>`${item.type}:${item.id}`;
 const valid=item=>/^tt\d{5,12}$/.test(item?.id||'')&&['movie','series'].includes(item.type);
 const norm=value=>String(value||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
@@ -43,8 +44,8 @@ export function rankSimilar(seed,candidates,{existing=[],includeSaved=true,limit
  const savedKeys=new Set(existing.map(key));
  const rows=rankRecommendations(includeSaved?[seed]:[seed,...existing],candidates,{seeds:[{...seed,status:'watched'}],notes:{},limit:1000,now});
  const seedWords=new Set(norm(storyText(seed)).match(/[a-z]{5,}/g)||[]),stop=new Set(['their','after','which','about','there','where','while','before','during','other','would','being','people','story','young','family','years','filme','historia']);
- return rows.filter(row=>row.type===seed.type&&fitsSimilarityRequest(row,criteria)).flatMap(row=>{
-  if(seedAction&&!criteria.genres.length&&!criteria.excludedGenres.includes('Action')&&!fitsSimilarityRequest(row,{...criteria,genres:['Action']}))return [];
+ return rows.filter(row=>row.type===seed.type&&(fitsSimilarityRequest(row,criteria)||(criteria.terms.length&&bertimbauScore(seed,row,query).query>=0.55))).flatMap(row=>{
+  if(seedAction&&!criteria.genres.length&&!criteria.excludedGenres.includes('Action')&&!fitsSimilarityRequest(row,{...criteria,genres:['Action'],terms:[]}))return [];
   const rowThemes=narrativeTopics(row),shared=rowThemes.filter(topic=>seedThemes.includes(topic)),explicit=criteria.required;
   const relatedPolitics=seed.type==='series'&&sharesPoliticalPlot(seedThemes,rowThemes);
   const overlap=[...new Set(norm(storyText(row)).match(/[a-z]{5,}/g)||[])].filter(word=>seedWords.has(word)&&!stop.has(word));
@@ -57,7 +58,7 @@ export function rankSimilar(seed,candidates,{existing=[],includeSaved=true,limit
   const genreMatches=(row.genres||[]).map(norm).filter(genre=>seedGenres.includes(genre)).length;
   const politicalAffinity=relatedPolitics?Math.min(genreMatches,2)*.65+.4:0;
   const comedyPenalty=relatedPolitics&&!seedGenres.includes('comedy')&&!seedGenres.includes('comedia')&&(row.genres||[]).some(genre=>['comedy','comedia'].includes(norm(genre)))?1:0;
-  return [{...row,similarEvidence:proofs,recommendationReason:reason,affinity:(explicit.length*2)+(shared.includes('president')?4:0)+politicalAffinity-comedyPenalty+shared.length*.8+Math.min(overlap.length,5)*.1+row.affinity*.25+(/^\d{4}$/.test(String(row.year))?.5:0)-(savedKeys.has(key(row))?.45:0),inCatalog:savedKeys.has(key(row))}];
+  return [{...row,similarEvidence:proofs,recommendationReason:reason,affinity:(explicit.length*2)+bertimbauScore(seed,row,query).seed*1.2+(query?bertimbauScore(seed,row,query).query*1.5:0)+(shared.includes('president')?4:0)+politicalAffinity-comedyPenalty+shared.length*.8+Math.min(overlap.length,5)*.1+row.affinity*.25+(/^\d{4}$/.test(String(row.year))?.5:0)-(savedKeys.has(key(row))?.45:0),inCatalog:savedKeys.has(key(row))}];
  }).sort((a,b)=>b.affinity-a.affinity||a.providerOrder-b.providerOrder).slice(0,limit).map((row,index,rows)=>{
   // Never show the same reason twice in one list: identical synopses get
   // the title's own year/name appended instead of a repeated generic line.

@@ -35,6 +35,8 @@ with ZipFile(apk) as archive:
     assert 'assets/alberta-refine.js' in archive.namelist()
     assert 'assets/alberta-cena.css' in archive.namelist() and 'alberta-cena.css' in index
     assert 'assets/alberta-cena.js' in archive.namelist() and 'albertaCenaHTML' in archive.read('assets/alberta-cena.js').decode()
+    assert 'assets/bertimbau.js' in archive.namelist() and 'bertimbauScore' in archive.read('assets/bertimbau.js').decode()
+    assert 'bertimbau.js' in archive.read('assets/similar.js').decode()
     assert 'data:image/webp;base64,' in archive.read('assets/alberta-cena.js').decode()
     # Alberta viva (0.28.57): clipe aprovado em loop, voz oficial dela,
     # memoria das listas e presenca nos stories, tudo embarcado.
