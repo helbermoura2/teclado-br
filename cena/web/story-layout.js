@@ -65,7 +65,7 @@ function drawFogParticles(ctx,top,mark){
   ctx.restore();
 }
 
-export function renderStory(canvas,{image=null,title='',originalTitle='',year='',type='movie',caption='',rating='',brandMark=null,brandWordmark=null,availability=[],providerIcons=new Map(),mist=null,logoPosition,frame='classica'}={}){
+export function renderStory(canvas,{image=null,title='',originalTitle='',year='',type='movie',caption='',rating='',brandMark=null,brandWordmark=null,availability=[],providerIcons=new Map(),mist=null,logoPosition,frame='classica',alberta=null}={}){
   const ctx=canvas.getContext('2d');canvas.width=1080;canvas.height=1920;
   const {left,right}=storyLayout.safe;
   const width=right-left;
@@ -153,8 +153,9 @@ export function renderStory(canvas,{image=null,title='',originalTitle='',year=''
   const hasScore=review.score!==null;
   const opinionX=hasScore&&review.opinion?left+225:left;
   const availableHeight=Math.max(90,reviewBottomLimit-cursor);
-  let opinion=fitText(ctx,review.opinion,right-opinionX,Math.min(6,Math.floor(availableHeight/34)),36,24,sans,400);
-  for(let pass=0;pass<3&&opinion.lines.length*(opinion.size+10)>availableHeight;pass++)opinion=fitText(ctx,review.opinion,right-opinionX,Math.max(1,Math.floor(availableHeight/(opinion.size+10))),36,24,sans,400);
+  const opinionRight=alberta?Math.min(right,760):right;
+  let opinion=fitText(ctx,review.opinion,opinionRight-opinionX,Math.min(6,Math.floor(availableHeight/34)),36,24,sans,400);
+  for(let pass=0;pass<3&&opinion.lines.length*(opinion.size+10)>availableHeight;pass++)opinion=fitText(ctx,review.opinion,opinionRight-opinionX,Math.max(1,Math.floor(availableHeight/(opinion.size+10))),36,24,sans,400);
   if(hasScore){
     ctx.font=`800 48px ${sans}`;ctx.fillStyle='#f2ce8e';
     ctx.fillText(`${String(review.score).replace('.',',')} / 10`,left,cursor);
@@ -189,6 +190,23 @@ export function renderStory(canvas,{image=null,title='',originalTitle='',year=''
     ctx.restore();
 
   }
+  if(alberta){
+    // Alberta do CENA no story: mesma cara aprovada, inteira, dentro
+    // da area segura do Instagram e sem cobrir titulo, nota ou opiniao.
+    const altura=460,largura=Math.round(altura*((alberta.videoWidth||alberta.width)/(alberta.videoHeight||alberta.height)));
+    const x=storyLayout.safe.right-largura,y=storyLayout.safe.bottom-altura;
+    ctx.save();
+    if(typeof ctx.createRadialGradient==='function'){
+      const glow=ctx.createRadialGradient(x+largura/2,y+altura*.45,10,x+largura/2,y+altura*.45,largura*.95);
+      glow.addColorStop(0,'#a855f755');glow.addColorStop(1,'#a855f700');
+      ctx.fillStyle=glow;ctx.fillRect(x-largura*.4,y-40,largura*1.8,altura+80);
+    }
+    ctx.shadowColor='#000000aa';ctx.shadowBlur=26;ctx.shadowOffsetY=10;
+    if(alberta.videoWidth){ctx.beginPath();ctx.roundRect(x,y,largura,altura,36);ctx.clip();}
+    ctx.drawImage(alberta,x,y,largura,altura);
+    ctx.restore();
+    canvas.dataset.storyAlberta='1';
+  }else canvas.dataset.storyAlberta='';
   if(providers.length){
     // A marca usa uma área de até 560 px ancorada em x=1160.
     const providerRight=brandMark?572:right;

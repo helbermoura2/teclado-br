@@ -35,7 +35,15 @@ with ZipFile(apk) as archive:
     assert 'assets/alberta-refine.js' in archive.namelist()
     assert 'assets/alberta-cena.css' in archive.namelist() and 'alberta-cena.css' in index
     assert 'assets/alberta-cena.js' in archive.namelist() and 'albertaCenaHTML' in archive.read('assets/alberta-cena.js').decode()
-    assert archive.read('assets/alberta-cena.webp')[8:12] == b'WEBP'
+    assert 'data:image/webp;base64,' in archive.read('assets/alberta-cena.js').decode()
+    # Alberta viva (0.28.57): clipe aprovado em loop, voz oficial dela,
+    # memoria das listas e presenca nos stories, tudo embarcado.
+    alberta_js = archive.read('assets/alberta-cena.js').decode()
+    assert 'data:video/mp4;base64,' in alberta_js and 'data:audio/mpeg;base64,' in alberta_js
+    assert 'Ouvir a Alberta' in alberta_js and 'albertaApresenta' in alberta_js
+    assert 'albertaMemoria' in app and 'ultimoAssistido' in app
+    assert 'story-alberta' in archive.read('assets/story-editor.js').decode()
+    assert 'storyAlberta' in archive.read('assets/story-layout.js').decode()
     assert 'refineWithAlberta' in archive.read('assets/alberta-refine.js').decode()
     assert 'Escolhas da Alberta' in app and 'Refinar com a Alberta' in app
     assert 'Escolhas do Gemini' not in app
