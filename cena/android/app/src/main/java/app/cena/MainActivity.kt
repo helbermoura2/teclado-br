@@ -294,6 +294,8 @@ class MainActivity : ComponentActivity() {
             .build()
         web.settings.apply {
             javaScriptEnabled = true
+            // Alberta do CENA: clipe mudo em loop toca sozinho, sem toque.
+            mediaPlaybackRequiresUserGesture = false
             domStorageEnabled = true
             cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
             allowFileAccess = false
